@@ -76,7 +76,7 @@ export const CONTAS: ContaFaturamento[] = [
 
 export const PASSAGENS_PLANTAO: PassagemPlantao[] = [
   {
-    id: 'pp-001', setor: 'UTI Geral', turno: 'N', data: '2026-09-24', entreguePor: 'Enf. Patrícia Gomes', recebidoPor: 'Enf. Patrícia Gomes', recebidoEm: '2026-09-25T07:10:00',
+    id: 'pp-001', categoria: 'enfermagem', setor: 'UTI Geral', turno: 'N', data: '2026-09-24', entreguePor: 'Enf. Patrícia Gomes', recebidoPor: 'Enf. Patrícia Gomes', recebidoEm: '2026-09-25T07:10:00',
     itens: [
       {
         pacienteId: 'pac-001',
@@ -88,6 +88,18 @@ export const PASSAGENS_PLANTAO: PassagemPlantao[] = [
     ],
   },
 ]
+
+PASSAGENS_PLANTAO.push({
+  id: 'pp-002', categoria: 'medica', setor: 'UTI Geral', turno: 'N', data: '2026-09-24', entreguePor: 'Dr. Fernando Aquino', recebidoPor: 'Dra. Camila Ferraz', recebidoEm: '2026-09-25T07:05:00',
+  itens: [],
+  itensMedicos: [{
+    pacienteId: 'pac-001', gravidade: 'observacao',
+    resumo: 'PAC (J18.9) + DM2 descompensada. D5 de ceftriaxona. Em melhora clínica, O2 2 L/min.',
+    acoes: [{ texto: 'Checar RX de controle', feita: true }, { texto: 'Ajustar insulina basal se glicemias > 200', feita: false }],
+    contingencia: 'Se SpO2 < 90% ou FR > 28: gasometria, aumentar O2 e reavaliar VNI.',
+    sintese: 'Recebido e entendido — pendente ajuste de insulina.',
+  }],
+})
 
 export const ORDENS_HIGIENIZACAO: OrdemHigienizacao[] = [
   { id: 'oh-001', leitoId: 'leito-uti-04', tipo: 'terminal', abertaEm: `${HOJE}T06:40:00`, iniciadaEm: `${HOJE}T07:05:00`, responsavel: 'Equipe Higienização — Marta' },

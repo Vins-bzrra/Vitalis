@@ -9,6 +9,9 @@ import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import FormField from '@/components/form/FormField.vue'
 import DitadoButton from '@/components/clinical/DitadoButton.vue'
 import { classificarBraden, classificarFugulin, classificarMorse } from '@/utils/escoresClinicos'
+import EscalaAvaliacao from '@/components/clinical/EscalaAvaliacao.vue'
+import { BRADEN, MORSE, FUGULIN, planoPorEscala, type DefinicaoEscala } from '@/config/escalasEnfermagem'
+import { sugerirRespostas } from '@/utils/sugestaoEscalas'
 import { assinarSimulado } from '@/utils/apoioDecisao'
 import { formatarDataHora } from '@/utils/formatters'
 import { useAuthStore } from '@/stores/auth'
@@ -23,21 +26,57 @@ const podeRegistrar = computed(() => can('evolucao_enfermagem.criar') || can('si
 const AGORA = new Date('2026-09-25T12:00:00')
 const agoraIso = () => AGORA.toISOString()
 
-// ---- Escalas (calculadoras) -------------------------------------------------
-const BRADEN = [
-  { nome: 'Percepção sensorial', max: 4 }, { nome: 'Umidade', max: 4 }, { nome: 'Atividade', max: 4 },
-  { nome: 'Mobilidade', max: 4 }, { nome: 'Nutrição', max: 4 }, { nome: 'Fricção e cisalhamento', max: 3 },
-]
-const MORSE = [
-  { nome: 'Histórico de quedas', opcoes: [0, 25] }, { nome: 'Diagnóstico secundário', opcoes: [0, 15] },
-  { nome: 'Auxílio na deambulação', opcoes: [0, 15, 30] }, { nome: 'Terapia EV / dispositivo', opcoes: [0, 20] },
-  { nome: 'Marcha', opcoes: [0, 10, 20] }, { nome: 'Estado mental (esquece limitações)', opcoes: [0, 15] },
-]
-const bradenItens = reactive(BRADEN.map((b) => b.max))
-const morseItens = reactive(MORSE.map(() => 0))
-const fugulin = ref(20)
-const braden = computed(() => bradenItens.reduce((s, x) => s + x, 0))
-const morse = computed(() => morseItens.reduce((s, x) => s + x, 0))
+// ---- Escalas de avaliação ---------------------------------------------------
+// O enfermeiro escolhe o descritor observado em cada item; o total só existe
+// quando todos os itens foram avaliados. O prontuário sugere respostas.
+type ChaveEscala = 'braden' | 'morse' | 'fugulin'
+const DEFS: Record<ChaveEscala, DefinicaoEscala> = { braden: BRADEN, morse: MORSE, fugulin: FUGULIN }
+const CLASSIFICA: Record<ChaveEscala, (n: number) => { label: string; tone: string }> = { braden: classificarBraden, morse: classificarMorse, fugulin: classificarFugulin }
+const escalaAtiva = ref<ChaveEscala>('braden')
+const respostas = reactive<Record<ChaveEscala, Record<string, number>>>({ braden: {}, morse: {}, fugulin: {} })
+const sugestoes = computed(() => props.atendimento ? sugerirRespostas(props.paciente, props.atendimento) : { braden: {}, morse: {}, fugulin: {} })
+const totalDe = (k: ChaveEscala) => DEFS[k].itens.every((i) => respostas[k][i.chave] !== undefined)
+  ? DEFS[k].itens.reduce((s, i) => s + respostas[k][i.chave], 0) : null
+const braden = computed(() => totalDe('braden'))
+const morse = computed(() => totalDe('morse'))
+const fugulin = computed(() => totalDe('fugulin'))
+const totais = computed(() => ({ braden: braden.value, morse: morse.value, fugulin: fugulin.value }))
+
+// Última avaliação registrada (evoluções mais recentes vêm primeiro).
+const ultima = computed(() => props.atendimento?.evolucoesEnfermagem.find((e) => e.escalasEstruturadas))
+const anteriorDe = (k: ChaveEscala) => ultima.value?.escalasEstruturadas?.[k]
+const horasDesdeUltima = computed(() => {
+  const e = ultima.value; if (!e) return null
+  const quando = e.escalasEstruturadas?.avaliadoEm ?? `${e.data}T${e.hora}:00`
+  return Math.floor((AGORA.getTime() - new Date(quando).getTime()) / 3_600_000)
+})
+const reavaliar = computed(() => horasDesdeUltima.value === null || horasDesdeUltima.value >= 24)
+
+const planoSugerido = computed(() => (Object.keys(DEFS) as ChaveEscala[])
+  .flatMap((k) => totais.value[k] === null ? [] : planoPorEscala(k, totais.value[k]!).map((m) => ({ escala: DEFS[k].nome, medida: m }))))
+function adicionarPlano(m: string) { if (!sae.intervencoes.includes(m)) sae.intervencoes.push(m) }
+
+const avisoEscala = ref('')
+async function registrarAvaliacao() {
+  if (!props.atendimento) return
+  const completas = (Object.keys(DEFS) as ChaveEscala[]).filter((k) => totais.value[k] !== null)
+  if (!completas.length) return
+  const quem = auth.usuario?.nome ?? '—'
+  const resumo = completas.map((k) => `${DEFS[k].nome} ${totais.value[k]} (${CLASSIFICA[k](totais.value[k]!).label})`).join(' · ')
+  props.atendimento.evolucoesEnfermagem.unshift({
+    id: `eve-${Date.now().toString(36)}`, data: AGORA.toISOString().slice(0, 10), hora: AGORA.toTimeString().slice(0, 5),
+    profissional: quem, texto: `Avaliação de escalas: ${resumo}.`, cuidadosRealizados: [],
+    escalasEstruturadas: {
+      ...Object.fromEntries(completas.map((k) => [k, totais.value[k]])),
+      respostas: Object.fromEntries(completas.map((k) => [k, { ...respostas[k] }])),
+      avaliadoEm: AGORA.toISOString(), avaliadoPor: quem,
+    },
+    assinatura: assinarSimulado(resumo, quem, auth.usuario?.registro),
+  })
+  if (auth.usuario) await auditService.registrar({ usuario: quem, perfil: auth.usuario.perfil, acao: 'Registrou avaliação de escalas de enfermagem', entidade: 'Paciente', entidadeId: props.paciente.id, detalhes: resumo })
+  avisoEscala.value = `Avaliação registrada: ${resumo}.`
+  completas.forEach((k) => { respostas[k] = {} })
+}
 
 // ---- Balanço hídrico ---------------------------------------------------------
 const turno = ref<'M' | 'T' | 'N'>('T')
@@ -73,8 +112,8 @@ function addSae(campo: CampoSae) {
 // Sugestões automáticas a partir das escalas.
 const diagnosticosSugeridos = computed(() => {
   const s: string[] = []
-  if (braden.value <= 14) s.push('Risco de lesão por pressão (00249)')
-  if (morse.value >= 45) s.push('Risco de queda (00155)')
+  if (braden.value !== null && braden.value <= 14) s.push('Risco de lesão por pressão (00249)')
+  if (morse.value !== null && morse.value >= 45) s.push('Risco de queda (00155)')
   if ((props.atendimento?.dispositivos ?? []).some((d) => !d.removidoEm)) s.push('Risco de infecção (00004)')
   return s.filter((x) => !sae.diagnosticos.includes(x))
 })
@@ -90,12 +129,11 @@ async function registrarEvolucao() {
     profissional: auth.usuario?.nome ?? '—', texto: texto.value.trim(),
     cuidadosRealizados: cuidados.value.split(',').map((x) => x.trim()).filter(Boolean),
     balanco: entradas.length || saidas.length ? { turno: turno.value, entradas: [...entradas], saidas: [...saidas] } : undefined,
-    escalasEstruturadas: { braden: braden.value, morse: morse.value, fugulin: fugulin.value },
     sae: sae.diagnosticos.length ? { diagnosticos: [...sae.diagnosticos], intervencoes: [...sae.intervencoes], resultadosEsperados: [...sae.resultadosEsperados] } : undefined,
     assinatura: assinarSimulado(texto.value, auth.usuario?.nome ?? '—', auth.usuario?.registro),
   })
   if (auth.usuario) {
-    await auditService.registrar({ usuario: auth.usuario.nome, perfil: auth.usuario.perfil, acao: 'Registrou evolução de enfermagem', entidade: 'Paciente', entidadeId: props.paciente.id, detalhes: `Braden ${braden.value}, Morse ${morse.value}, Fugulin ${fugulin.value}; saldo hídrico ${saldo.value} mL.` })
+    await auditService.registrar({ usuario: auth.usuario.nome, perfil: auth.usuario.perfil, acao: 'Registrou evolução de enfermagem', entidade: 'Paciente', entidadeId: props.paciente.id, detalhes: `Saldo hídrico ${saldo.value} mL.` })
   }
   texto.value = ''; cuidados.value = ''; entradas.splice(0); saidas.splice(0)
   aviso.value = 'Evolução de enfermagem registrada e assinada (simulação).'
@@ -132,36 +170,44 @@ function registrarLesao() {
 
 <template>
   <div v-if="atendimento" class="enf">
-    <UiCard title="Escalas assistenciais" subtitle="Calculadas automaticamente — alimentam a SAE e o plano de cuidados">
-      <div class="enf__escalas">
-        <div class="escala">
-          <div class="escala__head">
-            <strong>Braden</strong>
-            <UiBadge :tone="classificarBraden(braden).tone as any" size="sm">{{ braden }} — {{ classificarBraden(braden).label }}</UiBadge>
-          </div>
-          <label v-for="(b, i) in BRADEN" :key="b.nome" class="escala__row">
-            <span>{{ b.nome }}</span>
-            <input v-model.number="bradenItens[i]" type="number" min="1" :max="b.max" />
-          </label>
-        </div>
-        <div class="escala">
-          <div class="escala__head">
-            <strong>Morse (quedas)</strong>
-            <UiBadge :tone="classificarMorse(morse).tone as any" size="sm">{{ morse }} — {{ classificarMorse(morse).label }}</UiBadge>
-          </div>
-          <label v-for="(m, i) in MORSE" :key="m.nome" class="escala__row">
-            <span>{{ m.nome }}</span>
-            <select v-model.number="morseItens[i]"><option v-for="o in m.opcoes" :key="o" :value="o">{{ o }}</option></select>
-          </label>
-        </div>
-        <div class="escala">
-          <div class="escala__head">
-            <strong>Fugulin (dependência)</strong>
-            <UiBadge :tone="classificarFugulin(fugulin).tone as any" size="sm">{{ fugulin }} — {{ classificarFugulin(fugulin).label }}</UiBadge>
-          </div>
-          <label class="escala__row"><span>Pontuação total (12–48)</span><input v-model.number="fugulin" type="number" min="12" max="48" /></label>
-          <p class="escala__hint">Soma dos 12 indicadores (estado mental, oxigenação, sinais vitais, motilidade, deambulação, alimentação, cuidado corporal, eliminação, terapêutica, integridade cutânea, curativo, tempo de curativo).</p>
-        </div>
+    <UiCard title="Escalas de avaliação" subtitle="Escolha o descritor que corresponde ao que você observou. A pontuação é calculada a partir das escolhas.">
+      <template #actions>
+        <UiBadge v-if="reavaliar" tone="warning" size="sm">{{ horasDesdeUltima === null ? 'Sem avaliação registrada' : `Reavaliar — última há ${horasDesdeUltima}h` }}</UiBadge>
+        <span v-else class="ult">Última por {{ ultima?.escalasEstruturadas?.avaliadoPor ?? ultima?.profissional }} há {{ horasDesdeUltima }}h</span>
+      </template>
+      <div class="resumo-esc" role="tablist">
+        <button v-for="(def, k) in DEFS" :key="k" type="button" role="tab" :aria-selected="escalaAtiva === k" class="tile" :class="{ 'is-on': escalaAtiva === k }" @click="escalaAtiva = k">
+          <span class="tile__nome">{{ def.nome }}</span>
+          <template v-if="totais[k] !== null">
+            <strong class="tile__total mono-num">{{ totais[k] }}</strong>
+            <UiBadge :tone="CLASSIFICA[k](totais[k]!).tone as any" size="sm">{{ CLASSIFICA[k](totais[k]!).label }}</UiBadge>
+          </template>
+          <template v-else>
+            <strong class="tile__total is-pend mono-num">{{ Object.keys(respostas[k]).length }}/{{ def.itens.length }}</strong>
+            <span class="tile__obj">itens avaliados</span>
+          </template>
+          <span v-if="anteriorDe(k) !== undefined" class="tile__ant">
+            Anterior: {{ anteriorDe(k) }}<template v-if="totais[k] !== null && totais[k] !== anteriorDe(k)">
+              <b :class="(k === 'braden' ? totais[k]! < anteriorDe(k)! : totais[k]! > anteriorDe(k)!) ? 'pior' : 'melhor'">
+                {{ totais[k]! > anteriorDe(k)! ? '▲' : '▼' }} {{ Math.abs(totais[k]! - anteriorDe(k)!) }}</b></template>
+          </span>
+        </button>
+      </div>
+      <p class="obj">{{ DEFS[escalaAtiva].objetivo }}</p>
+      <EscalaAvaliacao v-model="respostas[escalaAtiva]" :definicao="DEFS[escalaAtiva]" :sugestoes="sugestoes[escalaAtiva]"
+        :anterior="ultima?.escalasEstruturadas?.respostas?.[escalaAtiva]" :key="escalaAtiva" />
+
+      <div v-if="planoSugerido.length" class="plano">
+        <h4>Medidas indicadas pela classificação</h4>
+        <ul><li v-for="p in planoSugerido" :key="p.escala + p.medida">
+          <UiBadge tone="neutral" size="sm">{{ p.escala }}</UiBadge><span>{{ p.medida }}</span>
+          <button v-if="!sae.intervencoes.includes(p.medida)" type="button" @click="adicionarPlano(p.medida)">+ Adicionar à SAE</button>
+          <em v-else>Na SAE</em>
+        </li></ul>
+      </div>
+      <div v-if="podeRegistrar" class="esc-rodape">
+        <span class="aviso" role="status">{{ avisoEscala }}</span>
+        <UiButton :disabled="braden === null && morse === null && fugulin === null" @click="registrarAvaliacao">Registrar avaliação</UiButton>
       </div>
     </UiCard>
 
@@ -266,14 +312,27 @@ function registrarLesao() {
 </template>
 
 <style scoped>
+.ult { font-size: 12px; color: var(--color-ink-faint); }
+.resumo-esc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+.tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface, #fff); cursor: pointer; text-align: left; font-family: inherit; }
+.tile.is-on { border: 1.5px solid var(--color-primary); background: var(--color-primary-softer); }
+.tile__nome { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--color-ink-soft); }
+.tile__total { font-size: 24px; color: var(--color-ink); line-height: 1.1; }
+.tile__total.is-pend { color: var(--color-ink-faint); }
+.tile__obj, .tile__ant { font-size: 11.5px; color: var(--color-ink-faint); }
+.tile__ant b { margin-left: 4px; }
+.tile__ant .pior { color: var(--color-critical); }
+.tile__ant .melhor { color: var(--color-success); }
+.obj { font-size: 12.5px; color: var(--color-ink-soft); margin-bottom: 8px; }
+.plano { margin-top: 14px; padding: 12px; background: var(--color-warning-soft); border-radius: var(--radius-md); }
+.plano h4 { font-size: 13px; margin-bottom: 6px; }
+.plano li { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; flex-wrap: wrap; }
+.plano li span { flex: 1; }
+.plano button { background: none; border: none; color: var(--color-primary-dark); font-weight: 600; cursor: pointer; font-family: inherit; font-size: 12.5px; }
+.plano em { font-size: 12px; color: var(--color-success); font-style: normal; font-weight: 600; }
+.esc-rodape { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; }
+@media (max-width: 720px) { .resumo-esc { grid-template-columns: 1fr; } }
 .enf { display: flex; flex-direction: column; gap: var(--space-4); }
-.enf__escalas { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
-.escala { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: 6px; }
-.escala__head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
-.escala__head strong { font-size: 13.5px; }
-.escala__row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; color: var(--color-ink-soft); }
-.escala__row input, .escala__row select { width: 64px; border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 4px 6px; font-family: inherit; }
-.escala__hint { font-size: 11px; color: var(--color-ink-faint); }
 
 .mini-select { border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 5px 8px; font-family: inherit; font-size: 12.5px; }
 .bh { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
@@ -308,7 +367,7 @@ function registrarLesao() {
 .disp__hist { font-size: 11.5px; color: var(--color-ink-faint); margin-top: 8px; }
 
 @media (max-width: 900px) {
-  .enf__escalas, .sae { grid-template-columns: 1fr; }
+  .sae { grid-template-columns: 1fr; }
   .bh { grid-template-columns: 1fr; }
 }
 </style>

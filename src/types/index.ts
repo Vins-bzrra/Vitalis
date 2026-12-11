@@ -654,6 +654,10 @@ export interface EscalasEnfermagem {
   braden?: number
   morse?: number
   fugulin?: number
+  /** Descritor escolhido em cada item: respostas.braden.percepcao = 3 */
+  respostas?: Partial<Record<'braden' | 'morse' | 'fugulin', Record<string, number>>>
+  avaliadoEm?: string
+  avaliadoPor?: string
 }
 
 export interface ProcessoEnfermagem {
@@ -705,15 +709,31 @@ export interface ItemPassagemPlantao {
   recomendacao: string
 }
 
+/** Passagem médica no modelo I-PASS (Illness severity, Patient summary, Action list, Situation awareness, Synthesis). */
+export interface ItemIPass {
+  pacienteId: string
+  gravidade: 'estavel' | 'observacao' | 'instavel'
+  resumo: string
+  acoes: { texto: string; responsavel?: string; feita?: boolean }[]
+  contingencia: string
+  sintese?: string
+}
+
+export type CategoriaPlantao = 'medica' | 'enfermagem'
+
 export interface PassagemPlantao {
   id: string
+  categoria: CategoriaPlantao
   setor: string
   turno: 'M' | 'T' | 'N'
   data: string
   entreguePor: string
   recebidoPor?: string
   recebidoEm?: string
+  /** SBAR — usado na passagem de enfermagem. */
   itens: ItemPassagemPlantao[]
+  /** I-PASS — usado na passagem médica. */
+  itensMedicos?: ItemIPass[]
 }
 
 export type StatusAgendamento = 'agendado' | 'confirmado' | 'chegou' | 'em_atendimento' | 'atendido' | 'faltou' | 'cancelado'

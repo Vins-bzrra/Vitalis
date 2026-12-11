@@ -97,9 +97,9 @@ export const operacaoService = {
   },
 
   // ---- Passagem de plantão ----------------------------------------------------
-  async listarPlantoes(): Promise<PassagemPlantao[]> {
+  async listarPlantoes(categoria?: PassagemPlantao['categoria']): Promise<PassagemPlantao[]> {
     await delay()
-    return PASSAGENS_PLANTAO
+    return PASSAGENS_PLANTAO.filter((p) => !categoria || p.categoria === categoria)
   },
   async registrarPlantao(p: Omit<PassagemPlantao, 'id'>): Promise<PassagemPlantao> {
     await delay(200)
@@ -107,10 +107,15 @@ export const operacaoService = {
     PASSAGENS_PLANTAO.unshift(novo)
     return novo
   },
-  async receberPlantao(id: string, recebidoPor: string): Promise<void> {
+  /** O aceite só vale entre profissionais da mesma categoria (médico ↔ médico, enfermagem ↔ enfermagem). */
+  async receberPlantao(id: string, recebidoPor: string, categoriaDoReceptor: PassagemPlantao['categoria'], sintese?: string): Promise<void> {
     await delay(80)
     const p = PASSAGENS_PLANTAO.find((x) => x.id === id)
-    if (p) { p.recebidoPor = recebidoPor; p.recebidoEm = agoraIso() }
+    if (!p) return
+    if (p.categoria !== categoriaDoReceptor) throw new Error('Esta passagem só pode ser recebida por um profissional da mesma categoria.')
+    if (p.entreguePor === recebidoPor) throw new Error('Quem entrega o plantão não pode recebê-lo — o aceite deve ser do profissional que assume.')
+    p.recebidoPor = recebidoPor; p.recebidoEm = agoraIso()
+    if (sintese && p.itensMedicos) p.itensMedicos.forEach((i) => { i.sintese = sintese })
   },
 
   // ---- Higienização de leitos ---------------------------------------------

@@ -146,10 +146,12 @@ export function classificarMorse(total: number): { label: string; tone: string }
 }
 
 export function classificarFugulin(total: number): { label: string; tone: string } {
-  if (total >= 32) return { label: 'Cuidados intensivos', tone: 'critical' }
-  if (total >= 27) return { label: 'Semi-intensivos', tone: 'warning' }
-  if (total >= 21) return { label: 'Alta dependência', tone: 'warning' }
-  if (total >= 15) return { label: 'Intermediários', tone: 'info' }
+  // Faixas de Fugulin (2005): 12–17 mínimos, 18–22 intermediários,
+  // 23–27 alta dependência, 28–34 semi-intensivos, ≥ 35 intensivos.
+  if (total >= 35) return { label: 'Cuidados intensivos', tone: 'critical' }
+  if (total >= 28) return { label: 'Semi-intensivos', tone: 'warning' }
+  if (total >= 23) return { label: 'Alta dependência', tone: 'warning' }
+  if (total >= 18) return { label: 'Intermediários', tone: 'info' }
   return { label: 'Cuidados mínimos', tone: 'success' }
 }
 
