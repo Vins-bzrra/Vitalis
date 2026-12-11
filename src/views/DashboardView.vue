@@ -56,7 +56,14 @@ const pacientesAtencao = computed(() => {
       const examesCriticos = at.exames.filter((e) => e.status === 'resultado_critico').length
       const medAtrasada = at.administracoes.some((m) => m.status === 'atrasado')
       const pendenciaEnf = at.anotacoes.some((n) => n.tipo === 'pendencia' && !n.resolvida)
+      const ultimos = at.triagens.at(-1)?.vitais
+      const escore = ultimos ? escorePrincipal(ultimos, calcularIdade(paciente.dataNascimento)) : null
+      const prescVencida = at.prescricoes.some((pr) => pr.status === 'ativa' && pr.validaAte && pr.validaAte < '2026-09-25')
       const motivos: string[] = []
+      if (escore && escore.nivel !== 'baixo') motivos.push(`${escore.nome} ${escore.total} (${escore.nivel})`)
+      if (prescVencida) motivos.push('Prescrição vencida')
+      const dispositivoLongo = (at.dispositivos ?? []).some((d) => !d.removidoEm && d.tipo === 'SVD' && (new Date('2026-09-25').getTime() - new Date(d.inseridoEm).getTime()) / 86_400_000 >= 7)
+      if (dispositivoLongo) motivos.push('SVD ≥ 7 dias')
       if (alergiaGrave) motivos.push('Alergia grave')
       if (examesCriticos) motivos.push(`${examesCriticos} resultado(s) crítico(s)`)
       if (medAtrasada) motivos.push('Medicação atrasada')
@@ -93,6 +100,7 @@ function nomePaciente(pacienteId: string) {
 function abrirPaciente(id: string) {
   router.push(rotaProntuario(id))
 }
+import { escorePrincipal } from '@/utils/escoresClinicos'
 </script>
 
 <template>

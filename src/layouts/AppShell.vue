@@ -4,6 +4,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import {
   LayoutDashboard, Users, BedDouble, ClipboardList, FlaskConical, PillBottle,
   ShieldCheck, History, Settings, Search, Menu, X, LogOut, ChevronDown, Cross, Stethoscope,
+  CalendarDays, Megaphone, Repeat, ScanLine, Receipt, BarChart3, LifeBuoy,
 } from 'lucide-vue-next'
 import GlobalSearch from '@/components/layout/GlobalSearch.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
@@ -28,11 +29,18 @@ const TODOS_OS_ITENS = [
   { to: '/atendimentos', label: 'Atendimentos', icon: ClipboardList, perm: null },
   { to: '/pacientes', label: 'Pacientes', icon: Users, perm: 'paciente.ver' },
   { to: '/triagem', label: 'Triagem', icon: Stethoscope, perm: 'triage.view', destaque: true },
+  { to: '/agenda', label: 'Agenda', icon: CalendarDays, perm: 'agenda.view' },
+  { to: '/fila', label: 'Fila e chamada', icon: Megaphone, perm: 'fila.chamar' },
   { to: '/leitos', label: 'Leitos', icon: BedDouble, perm: 'leitos.view' },
+  { to: '/plantao', label: 'Passagem de plantão', icon: Repeat, perm: 'plantao.view' },
+  { to: '/checagem', label: 'Checagem beira-leito', icon: ScanLine, perm: 'medicacao.administrar' },
   { to: '/exames', label: 'Exames', icon: FlaskConical, perm: 'exames.global.view' },
   { to: '/farmacia', label: 'Farmácia', icon: PillBottle, perm: 'farmacia.view' },
+  { to: '/faturamento', label: 'Faturamento', icon: Receipt, perm: 'faturamento.view' },
+  { to: '/indicadores', label: 'Indicadores', icon: BarChart3, perm: 'indicadores.ver' },
   { to: '/usuarios', label: 'Usuários', icon: ShieldCheck, perm: 'usuarios.view' },
   { to: '/auditoria', label: 'Auditoria', icon: History, perm: 'auditoria.ver' },
+  { to: '/contingencia', label: 'Contingência', icon: LifeBuoy, perm: null },
   { to: '/configuracoes', label: 'Configurações', icon: Settings, perm: null },
 ]
 

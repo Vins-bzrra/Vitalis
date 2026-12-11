@@ -11,6 +11,7 @@ import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import ResponsiveDataTable, { type DataTableColumn } from '@/components/ui/ResponsiveDataTable.vue'
 import { TIPO_ATENDIMENTO_META } from '@/composables/useClinicalMeta'
 import { calcularIdade } from '@/utils/formatters'
+import { TEMPO_ALVO_MIN } from '@/config/fluxogramasTriagem'
 
 const pacienteStore = usePacienteStore()
 const { institucional, linhasBase, etapaDe, acaoPrincipal, rotuloAcao, tempoDeEsperaMinutos } = useFilaAtendimento()
@@ -65,6 +66,13 @@ const columns: DataTableColumn[] = [
 
 function ultimaClassificacao(l: LinhaFila) {
   return l.atendimento.triagens.at(-1)?.classificacaoRisco
+}
+
+/** Classificado mas ainda aguardando o médico além do tempo-alvo do nível. */
+function tempoAlvoExcedido(l: LinhaFila) {
+  const c = ultimaClassificacao(l)
+  if (!c || l.atendimento.status !== 'aguardando_atendimento') return false
+  return tempoDeEsperaMinutos(l.atendimento) > TEMPO_ALVO_MIN[c.nivel]
 }
 
 function formatarEspera(min: number) {
@@ -123,7 +131,10 @@ function formatarEspera(min: number) {
         </template>
         <template #cell-idade="{ row }">{{ calcularIdade((row as LinhaFila).paciente.dataNascimento) }} anos · {{ (row as LinhaFila).paciente.sexo }}</template>
         <template #cell-tipo="{ row }">{{ TIPO_ATENDIMENTO_META[(row as LinhaFila).atendimento.tipo].label }}</template>
-        <template #cell-espera="{ row }">{{ formatarEspera(tempoDeEsperaMinutos((row as LinhaFila).atendimento)) }}</template>
+        <template #cell-espera="{ row }">
+          {{ formatarEspera(tempoDeEsperaMinutos((row as LinhaFila).atendimento)) }}
+          <UiBadge v-if="tempoAlvoExcedido(row as LinhaFila)" tone="critical" size="sm" class="badge-alvo">Tempo-alvo excedido — reclassificar</UiBadge>
+        </template>
         <template #cell-prioridade="{ row }">
           <UiBadge v-if="ultimaClassificacao(row as LinhaFila)" tone="neutral" size="sm" :style="{ color: ultimaClassificacao(row as LinhaFila)!.cor }">
             {{ ultimaClassificacao(row as LinhaFila)!.label }}

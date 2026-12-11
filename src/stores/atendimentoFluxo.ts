@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { Atendimento, ClassificacaoRisco, Paciente, SinaisVitais, TipoAtendimento } from '@/types'
+import type { Atendimento, ClassificacaoRisco, DadosObstetricos, Paciente, SinaisVitais, TipoAtendimento } from '@/types'
 import { atendimentoService } from '@/services/atendimentoService'
 import { triagemService } from '@/services/triagemService'
 import { useAuthStore } from '@/stores/auth'
@@ -29,6 +29,10 @@ export interface DadosTriagemForm {
   queixaPrincipal: string
   observacoes: string
   classificacaoRisco: ClassificacaoRisco | null
+  fluxograma?: string
+  discriminador?: string
+  obstetrica?: DadosObstetricos
+  motivoReclassificacao?: string
 }
 
 const VITAIS_VAZIAS: DadosTriagemForm['vitais'] = {
@@ -138,6 +142,10 @@ export const useAtendimentoFluxoStore = defineStore('atendimentoFluxo', {
           queixaPrincipal: this.dadosTriagem.queixaPrincipal,
           observacoes: this.dadosTriagem.observacoes,
           classificacaoRisco: this.dadosTriagem.classificacaoRisco,
+          fluxograma: this.dadosTriagem.fluxograma,
+          discriminador: this.dadosTriagem.discriminador,
+          obstetrica: this.dadosTriagem.obstetrica,
+          motivoReclassificacao: this.dadosTriagem.motivoReclassificacao,
           profissional: auth.usuario?.nome ?? 'Enfermagem',
           perfilProfissional: auth.usuario?.perfil ?? 'enfermeiro',
         })

@@ -29,6 +29,7 @@ export const pacienteService = {
     if (!alvo) return []
     return PACIENTES.filter((p) =>
       p.nome.toLowerCase().includes(alvo) ||
+      (p.nomeMae ?? '').toLowerCase().includes(alvo) ||
       p.cpf.includes(alvo) ||
       p.numeroProntuario.toLowerCase().includes(alvo) ||
       (p.codigoPaciente ?? '').toLowerCase().includes(alvo) ||
@@ -58,6 +59,20 @@ export const pacienteService = {
   async obterHistorico(pacienteId: string): Promise<AtendimentoHistoricoResumo[]> {
     await delay()
     return (HISTORICO_ANTERIOR[pacienteId] ?? []).map((h) => ({ ...h }))
+  },
+
+  /** Detecção de homônimos / cadastro duplicado (síncrona — roda enquanto digita). */
+  possiveisDuplicados(dados: { id?: string; nome: string; dataNascimento: string; nomeMae: string; cpf: string }): { paciente: Paciente; motivo: string }[] {
+    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+    const cpf = dados.cpf.replace(/\D/g, '')
+    return PACIENTES.filter((p) => p.id !== dados.id).flatMap((p) => {
+      if (cpf.length === 11 && p.cpf.replace(/\D/g, '') === cpf) return [{ paciente: p, motivo: 'mesmo CPF' }]
+      const mesmoNome = dados.nome.trim().length >= 5 && norm(p.nome) === norm(dados.nome)
+      if (mesmoNome && dados.dataNascimento && p.dataNascimento === dados.dataNascimento) return [{ paciente: p, motivo: 'mesmo nome e data de nascimento' }]
+      if (mesmoNome && dados.nomeMae && p.nomeMae && norm(p.nomeMae) === norm(dados.nomeMae)) return [{ paciente: p, motivo: 'mesmo nome e nome da mãe' }]
+      if (mesmoNome) return [{ paciente: p, motivo: 'mesmo nome — confira data de nascimento e mãe' }]
+      return []
+    })
   },
 
   async criar(dados: DadosNovoPaciente): Promise<Paciente> {

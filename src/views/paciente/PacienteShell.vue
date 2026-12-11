@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronDown, ArrowLeft } from 'lucide-vue-next'
+import { ChevronDown, ArrowLeft, Printer, FileJson } from 'lucide-vue-next'
+import UiButton from '@/components/ui/UiButton.vue'
+import { usePermissions } from '@/composables/usePermissions'
+import { gerarBundleFhir, baixarJson } from '@/utils/fhir'
 import { usePacienteStore } from '@/stores/paciente'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -20,6 +23,12 @@ const store = usePacienteStore()
 const auth = useAuthStore()
 
 const resumoAberto = ref(false)
+const { can } = usePermissions()
+function exportarFhir() {
+  if (!paciente.value) return
+  baixarJson(`fhir-${paciente.value.numeroProntuario}.json`, gerarBundleFhir(paciente.value, atendimento.value))
+  if (auth.usuario) auditService.registrar({ usuario: auth.usuario.nome, perfil: auth.usuario.perfil, acao: 'Exportou prontuário em FHIR R4', entidade: 'Paciente', entidadeId: props.id, detalhes: 'Bundle FHIR R4 gerado (RNDS — simulação).', tipo: 'exportacao' })
+}
 
 onMounted(() => carregar())
 watch(() => props.id, () => carregar())
@@ -47,7 +56,10 @@ const atendimento = computed(() => store.atendimentoAtual)
 const tabs = computed(() => [
   { key: `/pacientes/${props.id}`, label: 'Resumo', badge: atendimento.value?.exames.filter(e => e.status === 'resultado_critico').length || undefined },
   { key: `/pacientes/${props.id}/evolucoes`, label: 'Evoluções' },
+  { key: `/pacientes/${props.id}/enfermagem`, label: 'Enfermagem' },
   { key: `/pacientes/${props.id}/prescricao`, label: 'Prescrição' },
+  { key: `/pacientes/${props.id}/exames`, label: 'Exames' },
+  { key: `/pacientes/${props.id}/internacao`, label: 'Internação e alta' },
   { key: `/pacientes/${props.id}/receita`, label: 'Receita para casa' },
   { key: `/pacientes/${props.id}/documentos`, label: 'Documentos' },
   { key: `/pacientes/${props.id}/historico`, label: 'Histórico' },
@@ -94,7 +106,15 @@ const abaAtiva = computed({
       </div>
     </header>
 
-    <PatientAlertBanner :paciente="paciente" />
+    <div v-if="auth.temAcessoEmergencia(paciente.id) && !can('clinical.record.view')" class="pac__vidro" role="alert">
+      Acesso emergencial (quebra de vidro) ativo — todas as ações estão sendo registradas para revisão.
+    </div>
+    <div class="pac__acoes">
+      <UiButton size="sm" variant="ghost" @click="router.push(`/pacientes/${paciente.id}/imprimir`)"><template #icon><Printer :size="14" /></template> Imprimir prontuário</UiButton>
+      <UiButton size="sm" variant="ghost" @click="exportarFhir"><template #icon><FileJson :size="14" /></template> Exportar FHIR</UiButton>
+    </div>
+
+    <PatientAlertBanner :paciente="paciente" :vitais="atendimento?.triagens?.[atendimento.triagens.length - 1]?.vitais" />
 
     <button class="pac__resumo-toggle" :aria-expanded="resumoAberto" @click="resumoAberto = !resumoAberto">
       Resumo clínico rápido
@@ -118,6 +138,8 @@ const abaAtiva = computed({
 </template>
 
 <style scoped>
+.pac__vidro { background: var(--color-critical-soft); color: var(--color-critical); font-weight: 600; font-size: 13px; padding: 10px 14px; border-radius: var(--radius-md); }
+.pac__acoes { display: flex; justify-content: flex-end; gap: 4px; }
 .pac { display: flex; flex-direction: column; gap: var(--space-4); }
 .pac__loading { padding: var(--space-8); text-align: center; color: var(--color-ink-soft); }
 

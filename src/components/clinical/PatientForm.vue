@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
-import { Loader2, MapPin } from 'lucide-vue-next'
+import { computed, reactive, ref, watch } from 'vue'
+import { Loader2, MapPin, Users } from 'lucide-vue-next'
+import { useAuthStore } from '@/stores/auth'
+import { pacienteService } from '@/services/pacienteService'
 import FormSection from '@/components/form/FormSection.vue'
 import FormField from '@/components/form/FormField.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import MobileActionBar from '@/components/ui/MobileActionBar.vue'
 import { maskCep, maskCpf, maskCartaoSus, maskRg, maskTelefone } from '@/utils/mask'
 import { buscarCep } from '@/mock/ceps'
-import type { Paciente, Sexo } from '@/types'
+import type { Escolaridade, Paciente, RacaCor, Sexo } from '@/types'
 
 const props = defineProps<{ paciente?: Paciente | null; salvando?: boolean }>()
 const emit = defineEmits<{ save: [payload: FormPayload]; cancel: [] }>()
@@ -21,7 +23,16 @@ export interface FormPayload {
   alergiasConhecidas: string; medicamentosEmUso: string; doencasCronicas: string; comorbidades: string; observacoesImportantes: string
   responsavelNome: string; responsavelCpf: string; responsavelParentesco: string; responsavelTelefone: string
   consentimentoAtendimento: boolean; consentimentoDados: boolean; consentimentoTermo: boolean
+  /** Campos complementares (SUS/CNS, convênio, diretivas, consentimentos com trilha). */
+  extras: ExtrasCadastro
 }
+
+export type ExtrasCadastro = Pick<Paciente,
+  'nomeMae' | 'nomePai' | 'racaCor' | 'etnia' | 'identidadeGenero' | 'orientacaoSexual' | 'escolaridade' | 'cbo'
+  | 'situacaoRua' | 'idioma' | 'necessidadesEspeciais' | 'pessoaComDeficiencia' | 'convenio' | 'doadorOrgaos'
+  | 'tipoSanguineo' | 'diretivas' | 'gestante' | 'consentimentos'>
+
+const VERSOES_TERMO = { atendimento: 'TCA v2.1', tratamentoDados: 'LGPD v1.3', termoAutorizacao: 'TA v1.0' } as const
 
 function estadoInicial(): FormPayload {
   const p = props.paciente
@@ -46,13 +57,61 @@ function estadoInicial(): FormPayload {
     consentimentoAtendimento: p?.consentimentos?.atendimento ?? false,
     consentimentoDados: p?.consentimentos?.tratamentoDados ?? false,
     consentimentoTermo: p?.consentimentos?.termoAutorizacao ?? false,
+    extras: {
+      nomeMae: p?.nomeMae ?? '', nomePai: p?.nomePai ?? '', racaCor: p?.racaCor, etnia: p?.etnia ?? '',
+      identidadeGenero: p?.identidadeGenero ?? '', orientacaoSexual: p?.orientacaoSexual ?? '',
+      escolaridade: p?.escolaridade, cbo: p?.cbo ?? '', situacaoRua: p?.situacaoRua ?? false,
+      idioma: p?.idioma ?? 'Português', necessidadesEspeciais: p?.necessidadesEspeciais ?? '',
+      pessoaComDeficiencia: p?.pessoaComDeficiencia ?? '',
+      convenio: { tipo: 'SUS', ...p?.convenio },
+      doadorOrgaos: p?.doadorOrgaos ?? false, tipoSanguineo: p?.tipoSanguineo, gestante: p?.gestante ?? false,
+      diretivas: { ordemNaoReanimar: false, ...p?.diretivas },
+    },
   }
 }
 
 const form = reactive<FormPayload>(estadoInicial())
 watch(() => props.paciente, () => Object.assign(form, estadoInicial()))
 
-const erros = reactive<Partial<Record<keyof FormPayload, string>>>({})
+const auth = useAuthStore()
+
+// Busca de possíveis duplicados (homônimos): nome + data de nascimento,
+// nome da mãe ou CPF iguais a outro cadastro.
+const possiveisDuplicados = computed(() => {
+  if (form.nome.trim().length < 5 && form.cpf.replace(/\D/g, '').length < 11) return []
+  return pacienteService.possiveisDuplicados({
+    id: props.paciente?.id, nome: form.nome, dataNascimento: form.dataNascimento, nomeMae: form.extras.nomeMae ?? '', cpf: form.cpf,
+  })
+})
+
+/** Monta os consentimentos com trilha (data, versão do termo e quem coletou). */
+function montarConsentimentos(): Paciente['consentimentos'] {
+  const anterior = props.paciente?.consentimentos
+  const registros = [...(anterior?.registros ?? [])]
+  const agora = new Date('2026-09-25T12:00:00').toISOString()
+  const pares = [
+    ['atendimento', form.consentimentoAtendimento],
+    ['tratamentoDados', form.consentimentoDados],
+    ['termoAutorizacao', form.consentimentoTermo],
+  ] as const
+  for (const [tipo, aceito] of pares) {
+    const ultimo = [...registros].reverse().find((r) => r.tipo === tipo)
+    if (!ultimo || ultimo.aceito !== aceito) {
+      registros.push({
+        id: `cons-${Math.random().toString(36).slice(2, 8)}`, tipo, aceito, data: agora,
+        versaoTermo: VERSOES_TERMO[tipo], coletadoPor: auth.usuario?.nome ?? '—',
+        meio: form.responsavelNome ? 'responsavel' : 'presencial',
+      })
+    }
+  }
+  return { atendimento: form.consentimentoAtendimento, tratamentoDados: form.consentimentoDados, termoAutorizacao: form.consentimentoTermo, registros }
+}
+
+const RACAS: RacaCor[] = ['Branca', 'Preta', 'Parda', 'Amarela', 'Indígena', 'Sem informação']
+const ESCOLARIDADES: Escolaridade[] = ['Sem escolaridade', 'Fundamental incompleto', 'Fundamental completo', 'Médio incompleto', 'Médio completo', 'Superior incompleto', 'Superior completo', 'Pós-graduação']
+const TIPOS_SANGUINEOS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const
+
+const erros = reactive<Partial<Record<keyof FormPayload | 'nomeMae' | 'racaCor' | 'carteirinha', string>>>({})
 const tentouSalvar = ref(false)
 const buscandoCep = ref(false)
 const cepEncontrado = ref<boolean | null>(null)
@@ -89,6 +148,9 @@ function validar(): boolean {
   if (form.cpf.replace(/\D/g, '').length !== 11) erros.cpf = 'CPF inválido. Utilize o formato 000.000.000-00.'
   if (form.cartaoSus.replace(/\D/g, '').length !== 15) erros.cartaoSus = 'Cartão SUS deve ter 15 dígitos.'
   if (form.telefone.replace(/\D/g, '').length < 10) erros.telefone = 'Informe um telefone válido com DDD.'
+  if (!form.extras.nomeMae?.trim()) erros.nomeMae = 'Nome da mãe é obrigatório no CNS (use "Não declarado" se desconhecido).'
+  if (!form.extras.racaCor) erros.racaCor = 'Raça/cor é obrigatória para o SUS (padrão IBGE).'
+  if (form.extras.convenio?.tipo === 'convenio' && !form.extras.convenio.carteirinha?.trim()) erros.carteirinha = 'Informe o número da carteirinha do convênio.'
   return Object.keys(erros).length === 0
 }
 
@@ -99,7 +161,12 @@ function salvar() {
     primeiroErro?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     return
   }
-  emit('save', { ...form })
+  const extras = { ...form.extras, consentimentos: montarConsentimentos() }
+  if (extras.convenio?.tipo !== 'convenio') extras.convenio = { tipo: extras.convenio?.tipo ?? 'SUS' }
+  if (extras.diretivas?.ordemNaoReanimar && !props.paciente?.diretivas?.ordemNaoReanimar) {
+    extras.diretivas = { ...extras.diretivas, registradoEm: new Date('2026-09-25T12:00:00').toISOString(), registradoPor: auth.usuario?.nome }
+  }
+  emit('save', { ...form, extras })
 }
 </script>
 
@@ -119,7 +186,15 @@ function salvar() {
         <select v-model="form.sexo">
           <option value="Feminino">Feminino</option>
           <option value="Masculino">Masculino</option>
+          <option value="Intersexo">Intersexo</option>
+          <option value="Indeterminado">Indeterminado</option>
         </select>
+      </FormField>
+      <FormField label="Nome da mãe" required :span="2" :error="tentouSalvar ? erros.nomeMae : undefined" hint="Obrigatório no CNS — principal critério contra homônimos">
+        <input v-model="form.extras.nomeMae" type="text" placeholder="Nome completo da mãe" />
+      </FormField>
+      <FormField label="Nome do pai">
+        <input v-model="form.extras.nomePai" type="text" placeholder="Se declarado" />
       </FormField>
       <FormField label="CPF" required :error="tentouSalvar ? erros.cpf : undefined">
         <input :value="form.cpf" type="text" inputmode="numeric" placeholder="000.000.000-00" @input="(e) => { form.cpf = (e.target as HTMLInputElement).value; aplicarMascara('cpf') }" />
@@ -149,6 +224,103 @@ function salvar() {
       <FormField label="Profissão">
         <input v-model="form.profissao" type="text" />
       </FormField>
+      <FormField label="Ocupação (CBO)" hint="Código Brasileiro de Ocupações">
+        <input v-model="form.extras.cbo" type="text" placeholder="Ex.: 5134-05 Garçom" />
+      </FormField>
+    </FormSection>
+
+    <div v-if="possiveisDuplicados.length" class="dup-alert" role="alert">
+      <Users :size="16" />
+      <div>
+        <strong>Possível cadastro duplicado</strong>
+        <p>Já existe(m) paciente(s) com dados semelhantes. Confira antes de salvar para não fragmentar o prontuário:</p>
+        <ul>
+          <li v-for="d in possiveisDuplicados" :key="d.paciente.id">
+            {{ d.paciente.nome }} · nasc. {{ d.paciente.dataNascimento.split('-').reverse().join('/') }} · prontuário {{ d.paciente.numeroProntuario }}
+            <em>({{ d.motivo }})</em>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <FormSection title="Dados sociodemográficos (SUS)" description="Campos exigidos pelo Cartão Nacional de Saúde e pelos sistemas de informação do SUS." :columns="3">
+      <FormField label="Raça/cor (IBGE)" required :error="tentouSalvar ? erros.racaCor : undefined">
+        <select v-model="form.extras.racaCor">
+          <option :value="undefined" disabled>Selecione</option>
+          <option v-for="r in RACAS" :key="r" :value="r">{{ r }}</option>
+        </select>
+      </FormField>
+      <FormField v-if="form.extras.racaCor === 'Indígena'" label="Etnia indígena">
+        <input v-model="form.extras.etnia" type="text" placeholder="Ex.: Guarani Mbya" />
+      </FormField>
+      <FormField label="Escolaridade">
+        <select v-model="form.extras.escolaridade">
+          <option :value="undefined">Não informada</option>
+          <option v-for="e in ESCOLARIDADES" :key="e" :value="e">{{ e }}</option>
+        </select>
+      </FormField>
+      <FormField label="Identidade de gênero" hint="Autodeclarada">
+        <select v-model="form.extras.identidadeGenero">
+          <option value="">Não informada</option>
+          <option>Mulher cisgênero</option>
+          <option>Homem cisgênero</option>
+          <option>Mulher transgênero</option>
+          <option>Homem transgênero</option>
+          <option>Travesti</option>
+          <option>Não binário</option>
+          <option>Outra</option>
+        </select>
+      </FormField>
+      <FormField label="Orientação sexual" hint="Autodeclarada">
+        <select v-model="form.extras.orientacaoSexual">
+          <option value="">Não informada</option>
+          <option>Heterossexual</option>
+          <option>Homossexual</option>
+          <option>Bissexual</option>
+          <option>Outra</option>
+          <option>Prefere não informar</option>
+        </select>
+      </FormField>
+      <FormField label="Idioma principal">
+        <input v-model="form.extras.idioma" type="text" />
+      </FormField>
+      <FormField label="Pessoa com deficiência" hint="Tipo e necessidades de comunicação">
+        <input v-model="form.extras.pessoaComDeficiencia" type="text" placeholder="Ex.: Deficiência auditiva — usa Libras" />
+      </FormField>
+      <FormField label="Necessidades especiais / acessibilidade" :span="2">
+        <input v-model="form.extras.necessidadesEspeciais" type="text" placeholder="Ex.: Cadeirante, acompanhante obrigatório" />
+      </FormField>
+      <label class="consent-row consent-row--inline">
+        <input v-model="form.extras.situacaoRua" type="checkbox" />
+        <span>Pessoa em situação de rua (dispensa endereço fixo no CNS)</span>
+      </label>
+    </FormSection>
+
+    <FormSection title="Convênio / financiamento" description="Define a modalidade de faturamento do atendimento (SUS, convênio TISS ou particular)." :columns="3">
+      <FormField label="Tipo">
+        <select v-model="form.extras.convenio!.tipo">
+          <option value="SUS">SUS</option>
+          <option value="convenio">Convênio / plano de saúde</option>
+          <option value="particular">Particular</option>
+        </select>
+      </FormField>
+      <template v-if="form.extras.convenio?.tipo === 'convenio'">
+        <FormField label="Operadora">
+          <input v-model="form.extras.convenio.operadora" type="text" />
+        </FormField>
+        <FormField label="Registro ANS">
+          <input v-model="form.extras.convenio.registroAns" type="text" inputmode="numeric" />
+        </FormField>
+        <FormField label="Plano">
+          <input v-model="form.extras.convenio.plano" type="text" />
+        </FormField>
+        <FormField label="Nº da carteirinha" required :error="tentouSalvar ? erros.carteirinha : undefined">
+          <input v-model="form.extras.convenio.carteirinha" type="text" />
+        </FormField>
+        <FormField label="Validade">
+          <input v-model="form.extras.convenio.validade" type="date" />
+        </FormField>
+      </template>
     </FormSection>
 
     <FormSection title="Contato" description="Telefones, e-mail e contato de emergência." :columns="3">
@@ -217,6 +389,31 @@ function salvar() {
       <FormField label="Observações importantes" :span="2">
         <textarea v-model="form.observacoesImportantes" rows="3" placeholder="Informações relevantes para a equipe assistencial" />
       </FormField>
+      <FormField label="Tipo sanguíneo / fator Rh">
+        <select v-model="form.extras.tipoSanguineo">
+          <option :value="undefined">Não informado</option>
+          <option v-for="t in TIPOS_SANGUINEOS" :key="t" :value="t">{{ t }}</option>
+        </select>
+      </FormField>
+      <div class="checks">
+        <label class="consent-row"><input v-model="form.extras.doadorOrgaos" type="checkbox" /><span>Declara-se doador de órgãos</span></label>
+        <label v-if="form.sexo !== 'Masculino'" class="consent-row"><input v-model="form.extras.gestante" type="checkbox" /><span>Gestante</span></label>
+      </div>
+    </FormSection>
+
+    <FormSection
+      title="Diretivas antecipadas de vontade"
+      description="Resolução CFM 1.995/2012. Uma ordem de não reanimar (ONR) aparece em destaque no topo do prontuário."
+      sensitive
+      :columns="1"
+    >
+      <label class="consent-row" :class="{ 'is-onr': form.extras.diretivas?.ordemNaoReanimar }">
+        <input v-model="form.extras.diretivas!.ordemNaoReanimar" type="checkbox" />
+        <span><strong>Ordem de não reanimar (ONR)</strong> — paciente/responsável legal manifestou não desejar manobras de RCP.</span>
+      </label>
+      <FormField label="Detalhamento das diretivas">
+        <textarea v-model="form.extras.diretivas!.descricao" rows="2" placeholder="Ex.: Não realizar IOT; manter medidas de conforto; aceita antibioticoterapia." />
+      </FormField>
     </FormSection>
 
     <FormSection title="Responsável" description="Preencher quando aplicável (menores de idade, dependência ou tutela).">
@@ -247,6 +444,15 @@ function salvar() {
         <input v-model="form.consentimentoTermo" type="checkbox" />
         <span>Termo de autorização/atendimento aplicável foi apresentado e compreendido.</span>
       </label>
+      <div v-if="paciente?.consentimentos?.registros?.length" class="consent-log">
+        <p class="consent-log__title">Trilha de consentimentos (estrutura LGPD — não efetiva no protótipo)</p>
+        <ul>
+          <li v-for="r in paciente.consentimentos.registros" :key="r.id">
+            <span :class="r.aceito ? 'ok' : 'no'">{{ r.aceito ? 'Aceito' : 'Recusado' }}</span>
+            {{ r.tipo }} · {{ r.versaoTermo }} · {{ r.data.slice(0, 16).replace('T', ' ') }} · coletado por {{ r.coletadoPor }} ({{ r.meio }})
+          </li>
+        </ul>
+      </div>
     </FormSection>
 
     <div class="patient-form__actions">
@@ -279,6 +485,26 @@ function salvar() {
 .consent-row + .consent-row { margin-top: 8px; }
 
 .patient-form__actions { display: flex; justify-content: flex-end; gap: var(--space-3); }
+
+.consent-row--inline { grid-column: 1 / -1; }
+.consent-row.is-onr { border-color: var(--color-critical); background: var(--color-critical-soft); color: var(--color-critical); }
+.checks { display: flex; flex-direction: column; justify-content: flex-end; }
+.checks .consent-row + .consent-row { margin-top: 8px; }
+
+.dup-alert {
+  display: flex; gap: 12px; padding: var(--space-4); border-radius: var(--radius-lg);
+  background: var(--color-warning-soft); color: var(--color-warning); border: 1px solid #EBCB94;
+}
+.dup-alert strong { font-size: 13.5px; }
+.dup-alert p, .dup-alert li { font-size: 12.5px; color: var(--color-ink); margin-top: 4px; }
+.dup-alert em { color: var(--color-ink-soft); }
+
+.consent-log { margin-top: var(--space-3); border-top: 1px dashed var(--color-border); padding-top: var(--space-3); }
+.consent-log__title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-ink-faint); font-weight: 700; margin-bottom: 6px; }
+.consent-log li { font-size: 12px; color: var(--color-ink-soft); padding: 3px 0; }
+.consent-log .ok, .consent-log .no { font-weight: 700; margin-right: 6px; }
+.consent-log .ok { color: var(--color-success); }
+.consent-log .no { color: var(--color-critical); }
 
 @media (max-width: 767px) {
   .patient-form__actions { display: none; }

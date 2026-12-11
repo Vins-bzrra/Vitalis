@@ -10,7 +10,10 @@ import UiBadge from '@/components/ui/UiBadge.vue'
 import UiModal from '@/components/ui/UiModal.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import { rotaProntuario } from '@/utils/patientAccess'
-import type { Leito } from '@/types'
+import type { Leito, OrdemHigienizacao } from '@/types'
+import { operacaoService } from '@/services/operacaoService'
+import { ATENDIMENTOS } from '@/mock/pacientes'
+import { useAuthStore } from '@/stores/auth'
 
 const institucional = useInstitucionalStore()
 const pacienteStore = usePacienteStore()
@@ -20,6 +23,23 @@ onMounted(() => {
   institucional.carregarLeitos()
   pacienteStore.carregarLista()
 })
+
+const auth = useAuthStore()
+const ordens = ref<OrdemHigienizacao[]>([])
+async function carregarOrdens() { ordens.value = [...await operacaoService.listarHigienizacoes()] }
+carregarOrdens()
+const ordensAbertas = computed(() => ordens.value.filter((o) => !o.concluidaEm))
+const numeroLeito = (id: string) => institucional.leitos.find((l) => l.id === id)?.numero ?? id
+async function avancarOrdem(o: OrdemHigienizacao) { await operacaoService.avancarHigienizacao(o.id, auth.usuario?.nome ?? '—'); await carregarOrdens() }
+
+const AGORA = new Date('2026-09-25T12:00:00').getTime()
+function tempoNoStatus(l: Leito) {
+  if (!l.statusDesde) return ''
+  const h = Math.floor((AGORA - new Date(l.statusDesde).getTime()) / 3_600_000)
+  return h >= 24 ? `${Math.floor(h / 24)}d` : `${h}h`
+}
+const previsaoAlta = (l: Leito) => ATENDIMENTOS.find((a) => a.internacao?.leitoId === l.id && a.internacao.status === 'ativa')?.internacao?.previsaoAlta
+const altasPrevistasHoje = computed(() => institucional.leitos.filter((l) => previsaoAlta(l) === '2026-09-25').length)
 
 const leitoSelecionado = ref<Leito | null>(null)
 const qrSelecionado = ref('')
@@ -76,6 +96,18 @@ function irParaPaciente() {
       </div>
     </header>
 
+    <UiCard title="Higienização" :subtitle="`${ordensAbertas.length} ordem(ns) aberta(s) · ${altasPrevistasHoje} alta(s) prevista(s) hoje`">
+      <ul v-if="ordensAbertas.length" class="hig">
+        <li v-for="o in ordensAbertas" :key="o.id">
+          <strong>Leito {{ numeroLeito(o.leitoId) }}</strong>
+          <UiBadge :tone="o.tipo === 'terminal' ? 'warning' : 'neutral'" size="sm">{{ o.tipo }}</UiBadge>
+          <span>{{ o.iniciadaEm ? `Em limpeza — ${o.responsavel}` : 'Aguardando equipe' }}</span>
+          <UiButton size="sm" variant="secondary" @click="avancarOrdem(o)">{{ o.iniciadaEm ? 'Concluir e liberar leito' : 'Iniciar limpeza' }}</UiButton>
+        </li>
+      </ul>
+      <p v-else class="hig__vazio">Nenhuma ordem de higienização aberta.</p>
+    </UiCard>
+
     <UiCard v-for="[setor, leitos] in porSetor" :key="setor" :title="setor" :subtitle="`${leitos.filter(l => l.status === 'ocupado').length} de ${leitos.length} leitos ocupados`">
       <template #actions>
         <UiButton size="sm" variant="ghost" @click="imprimirEtiquetas({ setor })"><template #icon><Printer :size="14" /></template> Etiquetas do setor</UiButton>
@@ -86,6 +118,8 @@ function irParaPaciente() {
           <span class="leito-card__numero mono-num">{{ l.numero }}</span>
           <span class="leito-card__status">{{ statusLabel[l.status] }}</span>
           <span v-if="l.pacienteId" class="leito-card__paciente">{{ pacienteDoLeito(l)?.nome.split(' ').slice(0, 2).join(' ') }}</span>
+          <span v-if="tempoNoStatus(l)" class="leito-card__tempo mono-num">há {{ tempoNoStatus(l) }}</span>
+          <span v-if="previsaoAlta(l)" class="leito-card__tempo">alta prev. {{ previsaoAlta(l)!.slice(5).split('-').reverse().join('/') }}</span>
         </button>
       </div>
     </UiCard>
@@ -114,6 +148,11 @@ function irParaPaciente() {
 </template>
 
 <style scoped>
+.hig li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--color-border); font-size: 13px; flex-wrap: wrap; }
+.hig li:first-child { border-top: none; }
+.hig li span { flex: 1; color: var(--color-ink-soft); }
+.hig__vazio { font-size: 13px; color: var(--color-ink-faint); }
+.leito-card__tempo { font-size: 10.5px; opacity: .75; }
 .leitos { display: flex; flex-direction: column; gap: var(--space-5); }
 .leitos__header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: var(--space-3); }
 .leitos__eyebrow { font-family: var(--font-mono); font-size: 11.5px; text-transform: uppercase; color: var(--color-ink-faint); margin-bottom: 4px; }

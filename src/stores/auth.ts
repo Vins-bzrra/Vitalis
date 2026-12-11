@@ -9,6 +9,8 @@ export const useAuthStore = defineStore('auth', {
     usuario: null as Usuario | null,
     carregando: false,
     erro: '' as string,
+    /** Pacientes liberados por "quebra de vidro" nesta sessão (acesso de emergência auditado). */
+    acessosEmergencia: [] as { pacienteId: string; justificativa: string; em: string }[],
   }),
   getters: {
     autenticado: (state) => !!state.usuario,
@@ -51,7 +53,22 @@ export const useAuthStore = defineStore('auth', {
         this.carregando = false
       }
     },
+    temAcessoEmergencia(pacienteId: string): boolean {
+      return this.acessosEmergencia.some((a) => a.pacienteId === pacienteId)
+    },
+    async quebrarVidro(pacienteId: string, nomePaciente: string, justificativa: string) {
+      if (!this.usuario) return
+      this.acessosEmergencia.push({ pacienteId, justificativa, em: new Date('2026-09-25T12:00:00').toISOString() })
+      const { auditService } = await import('@/services/auditService')
+      await auditService.registrar({
+        usuario: this.usuario.nome, perfil: this.usuario.perfil, tipo: 'quebra_vidro',
+        acao: 'Acesso de emergência (quebra de vidro)', entidade: 'Paciente', entidadeId: pacienteId,
+        detalhes: `Acesso excepcional ao prontuário clínico de ${nomePaciente}. Requer revisão do encarregado de dados (DPO).`,
+        justificativa,
+      })
+    },
     logout() {
+      this.acessosEmergencia = []
       this.usuario = null
       sessionStorage.removeItem(STORAGE_KEY)
     },

@@ -53,6 +53,7 @@ async function salvar(payload: FormPayload) {
       tratamentoDados: payload.consentimentoDados,
       termoAutorizacao: payload.consentimentoTermo,
     },
+    ...payload.extras,
     resumoClinico: {
       // Preserva o histórico clínico já existente (problemas, cirurgias, histórico familiar);
       // apenas os campos editáveis no cadastro são atualizados.

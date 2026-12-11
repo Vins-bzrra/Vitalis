@@ -9,6 +9,7 @@ export const STATUS_ATENDIMENTO_META: Record<StatusAtendimento, { label: string;
   em_transferencia: { label: 'Em transferência', tone: 'critical' },
   em_alta: { label: 'Em processo de alta', tone: 'success' },
   alta_realizada: { label: 'Alta realizada', tone: 'neutral' },
+  obito: { label: 'Óbito', tone: 'neutral' },
 }
 
 export const TIPO_EVENTO_META: Record<TipoEventoTimeline, { label: string; icon: string }> = {

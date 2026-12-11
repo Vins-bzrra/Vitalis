@@ -6,8 +6,12 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiEmptyState from '@/components/ui/UiEmptyState.vue'
 import { TIPO_DOCUMENTO_META } from '@/composables/useClinicalMeta'
 import { FileText, Download, Printer } from 'lucide-vue-next'
+import AssinaturaAdendos from '@/components/clinical/AssinaturaAdendos.vue'
+import { gerarHashSimulado } from '@/utils/apoioDecisao'
 
 defineProps<{ paciente: Paciente; atendimento: Atendimento | null }>()
+// Código de validação público (simulado): permitiria a farmácia/empregador conferir o documento.
+const codigo = (d: { id: string; codigoValidacao?: string }) => d.codigoValidacao ?? gerarHashSimulado(d.id).replace('SIM-', 'VAL-')
 </script>
 
 <template>
@@ -19,11 +23,13 @@ defineProps<{ paciente: Paciente; atendimento: Atendimento | null }>()
           <strong>{{ d.titulo }}</strong>
           <span>{{ TIPO_DOCUMENTO_META[d.tipo].label }} · {{ d.autor }} · {{ d.criadoEm.split('T')[0].split('-').reverse().join('/') }}</span>
         </div>
-        <UiBadge :tone="d.assinado ? 'success' : 'warning'" size="sm">{{ d.assinado ? 'Assinado' : 'Pendente de assinatura' }}</UiBadge>
+        <UiBadge :tone="d.assinado || d.assinatura ? 'success' : 'warning'" size="sm">{{ d.assinado || d.assinatura ? 'Assinado' : 'Pendente de assinatura' }}</UiBadge>
+        <span v-if="d.assinado || d.assinatura" class="doc-cod mono-num" title="Código de validação">{{ codigo(d) }}</span>
         <div class="doc-actions">
           <UiButton size="sm" variant="ghost"><template #icon><Download :size="14" /></template></UiButton>
           <UiButton size="sm" variant="ghost"><template #icon><Printer :size="14" /></template></UiButton>
         </div>
+        <div class="doc-ass"><AssinaturaAdendos :registro="d" :conteudo="d.titulo" :paciente-id="paciente.id" :pode-assinar="!d.assinado" /></div>
       </li>
     </ul>
     <UiEmptyState v-else title="Nenhum documento gerado" description="Documentos criados durante o atendimento aparecerão aqui." />
@@ -38,4 +44,6 @@ defineProps<{ paciente: Paciente; atendimento: Atendimento | null }>()
 .doc-info strong { font-size: 13.5px; }
 .doc-info span { font-size: 11.5px; color: var(--color-ink-soft); }
 .doc-actions { display: flex; gap: 4px; }
+.doc-ass { flex-basis: 100%; }
+.doc-cod { font-size: 11px; color: var(--color-ink-faint); }
 </style>

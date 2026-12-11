@@ -56,6 +56,7 @@ async function salvar(payload: FormPayload) {
       tratamentoDados: payload.consentimentoDados,
       termoAutorizacao: payload.consentimentoTermo,
     },
+    ...payload.extras,
     resumoClinico: {
       alergias: parseAlergias(payload.alergiasConhecidas),
       medicamentosEmUso: parseMedicamentos(payload.medicamentosEmUso),

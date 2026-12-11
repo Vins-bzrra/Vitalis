@@ -16,6 +16,9 @@ import VitalSignsForm from '@/components/clinical/VitalSignsForm.vue'
 import RiskClassificationPicker from '@/components/clinical/RiskClassificationPicker.vue'
 import { STATUS_ATENDIMENTO_META } from '@/composables/useClinicalMeta'
 import { calcularIdade, formatarData } from '@/utils/formatters'
+import { FLUXOGRAMAS, type Discriminador } from '@/config/fluxogramasTriagem'
+import { CLASSIFICACOES_RISCO } from '@/mock/classificacaoRisco'
+import { escorePrincipal, idadeGestacional } from '@/utils/escoresClinicos'
 
 const props = defineProps<{ id: string }>()
 const route = useRoute()
@@ -60,6 +63,32 @@ function proximo() {
 }
 
 const limiteObservacoes = 500
+
+// ---- Fluxograma / discriminador, obstetrícia e sugestão por escore ----------
+const fluxogramaAtual = computed(() => FLUXOGRAMAS.find((f) => f.nome === fluxo.dadosTriagem.fluxograma) ?? null)
+
+function selecionarDiscriminador(d: Discriminador) {
+  fluxo.dadosTriagem.discriminador = d.texto
+  fluxo.dadosTriagem.classificacaoRisco = CLASSIFICACOES_RISCO[d.nivel]
+}
+
+const mostrarObstetrica = computed(() =>
+  !!fluxogramaAtual.value?.obstetrico || (!!paciente.value?.gestante && paciente.value.sexo !== 'Masculino'),
+)
+const obst = computed(() => {
+  if (!fluxo.dadosTriagem.obstetrica) fluxo.dadosTriagem.obstetrica = {}
+  return fluxo.dadosTriagem.obstetrica
+})
+const ig = computed(() => idadeGestacional(obst.value.dum ?? ''))
+
+const sugestaoEscore = computed(() => {
+  if (!paciente.value) return ''
+  const e = escorePrincipal(fluxo.dadosTriagem.vitais, calcularIdade(paciente.value.dataNascimento))
+  if (!e || e.nivel === 'baixo') return ''
+  const atual = fluxo.dadosTriagem.classificacaoRisco?.nivel ?? 5
+  const minimo = e.nivel === 'alto' ? 2 : 3
+  return atual > minimo ? `${e.nome} ${e.total} (${e.nivel}): considere classificar como ${CLASSIFICACOES_RISCO[minimo as 2 | 3].label} ou mais grave.` : ''
+})
 
 async function finalizarTriagem() {
   await fluxo.concluirTriagem()
@@ -117,7 +146,7 @@ function verProntuario() {
             <ChevronDown :size="18" :class="{ 'is-rotated': passoAtivo === 'vitais' }" />
           </button>
           <div v-if="passoAtivo === 'vitais'" class="tw-step__body">
-            <VitalSignsForm v-model="fluxo.dadosTriagem.vitais" />
+            <VitalSignsForm v-model="fluxo.dadosTriagem.vitais" :idade-anos="paciente ? calcularIdade(paciente.dataNascimento) : 30" />
             <div class="tw-step__actions">
               <UiButton size="sm" @click="proximo">Continuar</UiButton>
             </div>
@@ -135,6 +164,54 @@ function verProntuario() {
             <ChevronDown :size="18" :class="{ 'is-rotated': passoAtivo === 'classificacao' }" />
           </button>
           <div v-if="passoAtivo === 'classificacao'" class="tw-step__body">
+            <div class="tw-flux">
+              <label>Fluxograma
+                <select v-model="fluxo.dadosTriagem.fluxograma" @change="fluxo.dadosTriagem.discriminador = undefined">
+                  <option :value="undefined">Selecione a queixa/fluxograma</option>
+                  <option v-for="f in FLUXOGRAMAS" :key="f.id" :value="f.nome">{{ f.nome }}</option>
+                </select>
+              </label>
+              <div v-if="fluxogramaAtual" class="tw-flux__discs">
+                <p class="tw-flux__hint">Selecione o primeiro discriminador presente (de cima para baixo):</p>
+                <button
+                  v-for="d in fluxogramaAtual.discriminadores" :key="d.texto" type="button" class="tw-flux__disc"
+                  :class="{ 'is-sel': fluxo.dadosTriagem.discriminador === d.texto }"
+                  @click="selecionarDiscriminador(d)"
+                >
+                  <span class="tw-flux__dot" :style="{ background: CLASSIFICACOES_RISCO[d.nivel].cor }" />
+                  {{ d.texto }}
+                  <small>{{ CLASSIFICACOES_RISCO[d.nivel].label }}</small>
+                </button>
+              </div>
+              <p v-if="sugestaoEscore" class="tw-flux__news">
+                <AlertTriangle :size="13" /> {{ sugestaoEscore }}
+              </p>
+            </div>
+
+            <div v-if="mostrarObstetrica" class="tw-obst">
+              <h4>Avaliação obstétrica</h4>
+              <div class="tw-obst__grid">
+                <label>DUM <input v-model="obst.dum" type="date" /></label>
+                <label>Idade gestacional <input :value="ig ? `${ig.semanas}s ${ig.dias}d` : '—'" type="text" disabled /></label>
+                <label>BCF (bpm) <input v-model.number="obst.bcf" type="number" min="0" /></label>
+                <label>Movimentos fetais
+                  <select v-model="obst.movimentosFetais">
+                    <option :value="undefined">Não avaliado</option>
+                    <option value="presentes">Presentes</option>
+                    <option value="diminuidos">Diminuídos</option>
+                    <option value="ausentes">Ausentes</option>
+                  </select>
+                </label>
+                <label class="tw-obst__wide">Perdas vaginais <input v-model="obst.perdas" type="text" placeholder="Sangue, líquido, tampão..." /></label>
+              </div>
+              <p v-if="obst.bcf && (obst.bcf < 110 || obst.bcf > 160)" class="tw-flux__news"><AlertTriangle :size="13" /> BCF fora da faixa 110–160 bpm.</p>
+            </div>
+
+            <label v-if="atendimento?.triagens.length" class="tw-reclass">
+              Motivo da reclassificação (classificação anterior: {{ atendimento.triagens.at(-1)?.classificacaoRisco.label }})
+              <input v-model="fluxo.dadosTriagem.motivoReclassificacao" type="text" placeholder="Ex.: piora da dor, queda de saturação, tempo-alvo excedido" />
+            </label>
+
             <RiskClassificationPicker v-model="fluxo.dadosTriagem.classificacaoRisco" />
             <div class="tw-step__actions">
               <UiButton size="sm" :disabled="!fluxo.dadosTriagem.classificacaoRisco" @click="proximo">Continuar</UiButton>
@@ -273,6 +350,22 @@ function verProntuario() {
 .tw-step__body textarea:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
 .tw-char-count { font-size: 11px; color: var(--color-ink-faint); text-align: right; }
 .tw-step__actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.tw-flux { display: flex; flex-direction: column; gap: 8px; }
+.tw-flux label, .tw-reclass, .tw-obst label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--color-ink-soft); }
+.tw-flux select, .tw-reclass input, .tw-obst input, .tw-obst select { border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); padding: 10px 12px; font-family: inherit; font-size: 14px; min-height: 44px; }
+.tw-flux__discs { display: flex; flex-direction: column; gap: 4px; }
+.tw-flux__hint { font-size: 11.5px; color: var(--color-ink-faint); }
+.tw-flux__disc { display: flex; align-items: center; gap: 8px; text-align: left; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 8px 10px; cursor: pointer; font-size: 13px; font-family: inherit; }
+.tw-flux__disc small { margin-left: auto; color: var(--color-ink-faint); font-size: 11px; white-space: nowrap; }
+.tw-flux__disc.is-sel { border-color: var(--color-primary); background: var(--color-primary-softer); font-weight: 600; }
+.tw-flux__dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.tw-flux__news { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--color-warning); background: var(--color-warning-soft); padding: 8px 10px; border-radius: var(--radius-sm); }
+.tw-obst { border: 1px solid #F0D3DC; background: #FFF8FA; border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: 8px; }
+.tw-obst h4 { font-size: 13px; color: #A3365A; }
+.tw-obst__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); }
+.tw-obst__wide { grid-column: span 2; }
+@media (max-width: 700px) { .tw-obst__grid { grid-template-columns: 1fr 1fr; } }
 
 .tw-review { gap: var(--space-4); }
 .tw-review__block h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-ink-faint); font-weight: 700; margin-bottom: 4px; }

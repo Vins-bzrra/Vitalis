@@ -2,6 +2,7 @@
 import { useAuthStore } from '@/stores/auth'
 import { PERFIL_LABEL } from '@/services/authService'
 import UiCard from '@/components/ui/UiCard.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import { usePreferenciasStore } from '@/stores/preferencias'
 import { useModelosStore } from '@/stores/modelos'
@@ -29,6 +30,15 @@ function confirmar() {
   salvo.value = true
   setTimeout(() => { salvo.value = false }, 1800)
 }
+const INTEGRACOES = [
+  { nome: 'RNDS (Rede Nacional de Dados em Saúde)', descricao: 'Envio de RAC/RIA em FHIR R4 — exportação manual disponível no prontuário', status: 'Conectado (simulado)' },
+  { nome: 'CADSUS', descricao: 'Consulta de CNS e dados demográficos', status: 'Conectado (simulado)' },
+  { nome: 'SISREG / Central de regulação', descricao: 'Número de regulação na internação', status: 'Não configurado' },
+  { nome: 'LIS (laboratório) — HL7 v2', descricao: 'Pedidos ORM e resultados ORU', status: 'Conectado (simulado)' },
+  { nome: 'PACS / RIS — DICOM', descricao: 'Visualizador de imagens no prontuário', status: 'Conectado (simulado)' },
+  { nome: 'SNGPC (Anvisa)', descricao: 'Escrituração de controlados — exportação XML na Farmácia', status: 'Não configurado' },
+  { nome: 'ICP-Brasil (assinatura digital)', descricao: 'Assinaturas são simuladas neste protótipo', status: 'Não configurado' },
+]
 </script>
 
 <template>
@@ -82,6 +92,13 @@ function confirmar() {
       <p class="salvo" role="status">{{ salvo ? 'Preferência salva ✓' : '' }}</p>
     </UiCard>
 
+    <UiCard title="Integrações" subtitle="Status simulado — no protótipo nenhuma integração envia dados de fato">
+      <ul class="integ">
+        <li v-for="i in INTEGRACOES" :key="i.nome"><div><strong>{{ i.nome }}</strong><span>{{ i.descricao }}</span></div>
+          <UiBadge :tone="i.status === 'Conectado (simulado)' ? 'success' : 'neutral'" size="sm">{{ i.status }}</UiBadge></li>
+      </ul>
+    </UiCard>
+
     <UiCard title="Sobre este protótipo" subtitle="Informações da unidade e da versão do sistema">
       <dl class="dl">
         <div><dt>Unidade</dt><dd>Unidade Básica de Saúde Vitalis</dd></div>
@@ -93,6 +110,10 @@ function confirmar() {
 </template>
 
 <style scoped>
+.integ li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--color-border); }
+.integ li:first-child { border-top: none; }
+.integ div { display: flex; flex-direction: column; font-size: 13px; }
+.integ span { font-size: 12px; color: var(--color-ink-soft); }
 .cfg { display: flex; flex-direction: column; gap: var(--space-5); max-width: 640px; }
 .eyebrow { font-family: var(--font-mono); font-size: 11.5px; text-transform: uppercase; color: var(--color-ink-faint); margin-bottom: 4px; }
 h1 { font-size: 24px; }

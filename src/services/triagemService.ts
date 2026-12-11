@@ -1,6 +1,6 @@
 import { ATENDIMENTOS, PACIENTES } from '@/mock/pacientes'
 import { auditService } from '@/services/auditService'
-import type { ClassificacaoRisco, PerfilUsuario, SinaisVitais, Triagem } from '@/types'
+import type { ClassificacaoRisco, DadosObstetricos, PerfilUsuario, SinaisVitais, Triagem } from '@/types'
 
 const delay = (ms = 380) => new Promise((resolve) => setTimeout(resolve, ms))
 const AGORA = () => new Date('2026-09-25T12:00:00')
@@ -18,6 +18,10 @@ export interface RegistrarTriagemInput {
   classificacaoRisco: ClassificacaoRisco
   profissional: string
   perfilProfissional: PerfilUsuario
+  fluxograma?: string
+  discriminador?: string
+  obstetrica?: DadosObstetricos
+  motivoReclassificacao?: string
 }
 
 export const triagemService = {
@@ -38,6 +42,16 @@ export const triagemService = {
       queixaPrincipal: input.queixaPrincipal,
       observacoes: input.observacoes,
       classificacaoRisco: input.classificacaoRisco,
+      fluxograma: input.fluxograma || undefined,
+      discriminador: input.discriminador || undefined,
+      obstetrica: input.obstetrica && (input.obstetrica.dum || input.obstetrica.bcf) ? input.obstetrica : undefined,
+    }
+    // Reclassificação: se já havia triagem neste atendimento, guarda o nível anterior e o motivo.
+    const anterior = atendimento.triagens.at(-1)
+    if (anterior) {
+      triagem.reclassificacao = { nivelAnterior: anterior.classificacaoRisco.nivel, motivo: input.motivoReclassificacao?.trim() || 'Reavaliação' }
+    } else {
+      atendimento.horaTriagem = AGORA().toISOString()
     }
 
     // Cada triagem é um novo registro histórico — nunca sobrescreve as anteriores.

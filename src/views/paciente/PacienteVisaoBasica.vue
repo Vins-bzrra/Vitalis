@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft } from 'lucide-vue-next'
 import { usePacienteStore } from '@/stores/paciente'
@@ -36,6 +36,16 @@ onMounted(async () => {
 })
 
 const paciente = computed(() => store.pacienteAtual)
+
+// "Quebra de vidro": acesso emergencial ao prontuário, com justificativa
+// obrigatória, registro destacado na auditoria e revisão posterior.
+const vidroAberto = ref(false)
+const justificativa = ref('')
+async function quebrarVidro() {
+  if (!paciente.value || justificativa.value.trim().length < 15) return
+  await auth.quebrarVidro(paciente.value.id, paciente.value.nome, justificativa.value.trim())
+  router.push(`/pacientes/${paciente.value.id}`)
+}
 const atendimento = computed(() => store.atendimentoAtual)
 
 const eventosPermitidos = computed(() => {
@@ -94,6 +104,14 @@ const eventosPermitidos = computed(() => {
       recurso="o prontuário clínico deste paciente"
       descricao="Dados clínicos (alergias, diagnósticos, sinais vitais, prescrições e evoluções) são visíveis somente para a equipe assistencial autorizada."
     />
+    <UiCard v-if="!can('clinical.record.view')" title="Acesso emergencial (quebra de vidro)" subtitle="Use somente em emergência. O acesso fica registrado e será revisado pela auditoria.">
+      <UiButton v-if="!vidroAberto" variant="danger" @click="vidroAberto = true">Solicitar acesso emergencial</UiButton>
+      <div v-else class="vidro">
+        <textarea v-model="justificativa" rows="3" placeholder="Justificativa (mínimo 15 caracteres)" aria-label="Justificativa do acesso emergencial" />
+        <div class="vidro__acoes"><UiButton variant="ghost" @click="vidroAberto = false">Cancelar</UiButton>
+          <UiButton variant="danger" :disabled="justificativa.trim().length < 15" @click="quebrarVidro">Confirmar e acessar</UiButton></div>
+      </div>
+    </UiCard>
 
     <div class="basica__actions">
       <UiButton v-if="can('paciente.editar')" variant="secondary" @click="router.push(`/pacientes/${paciente.id}/editar`)">Editar cadastro</UiButton>
@@ -104,6 +122,9 @@ const eventosPermitidos = computed(() => {
 </template>
 
 <style scoped>
+.vidro { display: flex; flex-direction: column; gap: 8px; }
+.vidro textarea { border: 1px solid var(--color-critical); border-radius: 6px; padding: 8px; font-family: inherit; font-size: 13px; }
+.vidro__acoes { display: flex; justify-content: flex-end; gap: 8px; }
 .basica { display: flex; flex-direction: column; gap: var(--space-4); max-width: 780px; }
 .basica-loading { padding: var(--space-8); text-align: center; color: var(--color-ink-soft); }
 

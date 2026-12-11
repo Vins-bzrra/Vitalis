@@ -84,9 +84,12 @@ const router = createRouter({
             { path: 'prescricao', name: 'paciente-prescricao', component: () => import('@/views/paciente/PacientePrescricaoAba.vue') },
             { path: 'receita', name: 'paciente-receita', component: () => import('@/views/paciente/PacienteReceita.vue') },
             { path: 'documentos', name: 'paciente-documentos', component: () => import('@/views/paciente/PacienteDocumentos.vue') },
+            { path: 'enfermagem', name: 'paciente-enfermagem', component: () => import('@/views/paciente/PacienteEnfermagem.vue') },
+            { path: 'exames', name: 'paciente-exames', component: () => import('@/views/paciente/PacienteExames.vue') },
+            { path: 'internacao', name: 'paciente-internacao', component: () => import('@/views/paciente/PacienteInternacao.vue') },
             { path: 'historico', name: 'paciente-historico', component: () => import('@/views/paciente/PacienteHistorico.vue') },
             // Abas antigas foram incorporadas ao Resumo / Prescrição; links antigos continuam funcionando.
-            ...['atendimento', 'triagem', 'exames', 'internacao'].map((path) => ({ path, redirect: (to: { params: Record<string, unknown> }) => `/pacientes/${to.params.id}` })),
+            ...['atendimento', 'triagem'].map((path) => ({ path, redirect: (to: { params: Record<string, unknown> }) => `/pacientes/${to.params.id}` })),
             ...['prescricoes', 'medicamentos'].map((path) => ({ path, redirect: (to: { params: Record<string, unknown> }) => `/pacientes/${to.params.id}/prescricao` })),
           ],
         },
@@ -135,6 +138,43 @@ const router = createRouter({
           component: () => import('@/views/AuditoriaView.vue'),
           meta: { perm: 'auditoria.ver', recurso: 'o módulo de auditoria' },
         },
+        {
+          path: 'agenda',
+          name: 'agenda',
+          component: () => import('@/views/operacao/AgendaView.vue'),
+          meta: { perm: 'agenda.view', recurso: 'a agenda ambulatorial' },
+        },
+        {
+          path: 'fila',
+          name: 'fila',
+          component: () => import('@/views/operacao/FilaChamadaView.vue'),
+          meta: { perm: 'fila.chamar', recurso: 'a fila de chamada' },
+        },
+        {
+          path: 'plantao',
+          name: 'plantao',
+          component: () => import('@/views/operacao/PlantaoView.vue'),
+          meta: { perm: 'plantao.view', recurso: 'a passagem de plantão' },
+        },
+        {
+          path: 'checagem',
+          name: 'checagem',
+          component: () => import('@/views/operacao/ChecagemView.vue'),
+          meta: { perm: 'medicacao.administrar', recurso: 'a checagem beira-leito' },
+        },
+        {
+          path: 'faturamento',
+          name: 'faturamento',
+          component: () => import('@/views/operacao/FaturamentoView.vue'),
+          meta: { perm: 'faturamento.view', recurso: 'o faturamento' },
+        },
+        {
+          path: 'indicadores',
+          name: 'indicadores',
+          component: () => import('@/views/operacao/IndicadoresView.vue'),
+          meta: { perm: 'indicadores.ver', recurso: 'os indicadores' },
+        },
+        { path: 'contingencia', name: 'contingencia', component: () => import('@/views/operacao/ContingenciaView.vue') },
         { path: 'configuracoes', name: 'configuracoes', component: () => import('@/views/ConfiguracoesView.vue') },
       ],
     },
@@ -153,12 +193,15 @@ router.beforeEach((to) => {
   }
 
   const permissaoNecessaria = to.meta.perm as string | undefined
-  if (permissaoNecessaria && !auth.pode(permissaoNecessaria)) {
+  // Quebra de vidro: acesso clínico excepcional e auditado a um paciente específico.
+  const liberadoPorEmergencia = permissaoNecessaria === 'clinical.record.view' && typeof to.params.id === 'string' && auth.temAcessoEmergencia(to.params.id)
+  if (permissaoNecessaria && !auth.pode(permissaoNecessaria) && !liberadoPorEmergencia) {
     if (auth.usuario) {
       auditService.registrar({
         usuario: auth.usuario.nome,
         perfil: auth.usuario.perfil,
         acao: 'Tentativa de acesso negada',
+        tipo: 'negado',
         entidade: 'Rota',
         entidadeId: to.fullPath,
         detalhes: `Acesso a "${to.meta.recurso ?? to.path}" negado — permissão "${permissaoNecessaria}" ausente para o perfil ${auth.usuario.perfil}.`,

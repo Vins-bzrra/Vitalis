@@ -27,7 +27,7 @@ export const PERMISSOES: Record<PerfilUsuario, string[]> = {
   medico: [
     'paciente.ver', 'clinical.record.view', 'clinical.alerts.view',
     'prescricao.criar', 'prescricao.ver', 'evolucao.criar', 'exame.solicitar',
-    'alta.criar', 'diagnostico.criar', 'documento.assinar', 'triagem.ver_resultado', 'receita.criar',
+    'alta.criar', 'diagnostico.criar', 'agenda.view', 'fila.chamar', 'documento.assinar', 'triagem.ver_resultado', 'receita.criar',
     // Sem 'leitos.view' (gestão de leitos é do NIR/enfermagem/gestão) e sem
     // 'exames.global.view' (fila do laboratório): o médico vê os exames dentro
     // da página de cada paciente.
@@ -36,18 +36,18 @@ export const PERMISSOES: Record<PerfilUsuario, string[]> = {
   enfermeiro: [
     'paciente.ver', 'clinical.record.view', 'clinical.alerts.view',
     'triage.view', 'triagem.criar', 'evolucao_enfermagem.criar',
-    'medicacao.administrar', 'sinais_vitais.registrar', 'leitos.view',
+    'medicacao.administrar', 'sinais_vitais.registrar', 'leitos.view', 'fila.chamar', 'plantao.view',
   ],
 
   tecnico_enfermagem: [
     'paciente.ver', 'clinical.record.view', 'clinical.alerts.view',
     'triage.view', 'triagem.criar', 'sinais_vitais.registrar',
-    'medicacao.administrar', 'leitos.view',
+    'medicacao.administrar', 'leitos.view', 'plantao.view',
   ],
 
   recepcao: [
     'paciente.ver', 'paciente.cadastrar', 'paciente.editar',
-    'atendimento.abrir', 'acolhimento.registrar',
+    'atendimento.abrir', 'acolhimento.registrar', 'agenda.view', 'fila.chamar',
   ],
 
   laboratorio: [
@@ -59,7 +59,7 @@ export const PERMISSOES: Record<PerfilUsuario, string[]> = {
   ],
 
   gestao: [
-    'paciente.ver', 'indicadores.ver', 'auditoria.ver', 'leitos.view',
+    'paciente.ver', 'indicadores.ver', 'auditoria.ver', 'leitos.view', 'faturamento.view', 'agenda.view',
   ],
 }
 

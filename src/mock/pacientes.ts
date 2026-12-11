@@ -603,3 +603,106 @@ ATENDIMENTOS.forEach((a) => { a.especialidadeSolicitada = ESPECIALIDADE_SOLICITA
 // Prioridades legais registradas na recepção (idosos 60+ são inferidos pela idade).
 const PRIORIDADE: Record<string, string> = { 'atd-003': 'Criança de colo' }
 ATENDIMENTOS.forEach((a) => { if (PRIORIDADE[a.id]) a.prioridade = PRIORIDADE[a.id] })
+
+// ===========================================================================
+// Dados complementares (cadastro SUS, convênio, diretivas, segurança clínica)
+// Aplicados após a definição para manter os blocos acima legíveis.
+// ===========================================================================
+
+const DEMOGRAFIA: Record<string, Partial<Paciente>> = {
+  'pac-001': {
+    nomeMae: 'Josefa Maria Souza', racaCor: 'Parda', escolaridade: 'Fundamental completo', cbo: '9999-99 Aposentada',
+    idioma: 'Português', tipoSanguineo: 'O+', doadorOrgaos: false,
+    convenio: { tipo: 'SUS' },
+    diretivas: { ordemNaoReanimar: false },
+    consentimentos: {
+      atendimento: true, tratamentoDados: true, termoAutorizacao: true,
+      registros: [
+        { id: 'cons-001', tipo: 'atendimento', aceito: true, data: '2026-09-20T08:15:00', versaoTermo: 'TCA v2.1', coletadoPor: 'Camila Dias', meio: 'presencial' },
+        { id: 'cons-002', tipo: 'tratamentoDados', aceito: true, data: '2026-09-20T08:15:00', versaoTermo: 'LGPD v1.3', coletadoPor: 'Camila Dias', meio: 'presencial' },
+        { id: 'cons-003', tipo: 'pesquisa', aceito: false, data: '2026-09-20T08:16:00', versaoTermo: 'TCLE v1.0', coletadoPor: 'Camila Dias', meio: 'presencial' },
+      ],
+    },
+  },
+  'pac-002': {
+    nomeMae: 'Rosângela Lima', racaCor: 'Preta', escolaridade: 'Superior completo', cbo: '2124-05 Analista de sistemas',
+    tipoSanguineo: 'A+', doadorOrgaos: true,
+    convenio: { tipo: 'convenio', operadora: 'Saúde Integral', registroAns: '312345', plano: 'Enfermaria Plus', carteirinha: '0012 3345 6677 8899', validade: '2027-06-30' },
+  },
+  'pac-003': { nomeMae: 'Juliana Rocha', nomePai: 'Marcos Rocha', racaCor: 'Branca', convenio: { tipo: 'SUS' }, tipoSanguineo: 'B+' },
+  'pac-004': { nomeMae: 'Teresa Ferreira', racaCor: 'Parda', situacaoRua: true, convenio: { tipo: 'SUS' } },
+  'pac-005': {
+    nomeMae: 'Antônia das Chagas', racaCor: 'Parda', escolaridade: 'Sem escolaridade', convenio: { tipo: 'SUS' },
+    pessoaComDeficiencia: 'Deficiência auditiva parcial — falar de frente e devagar',
+    diretivas: { ordemNaoReanimar: true, descricao: 'Não realizar manobras de RCP nem IOT. Manter medidas de conforto.', registradoEm: '2026-09-18T10:00:00', registradoPor: 'Dra. Helena Prado' },
+  },
+  'pac-006': { nomeMae: 'Lourdes Alves', racaCor: 'Branca', convenio: { tipo: 'particular' }, tipoSanguineo: 'AB-' },
+  'pac-007': { nomeMae: 'Cecília Martins', racaCor: 'Amarela', gestante: true, convenio: { tipo: 'SUS' } },
+  'pac-008': { nomeMae: 'Vera Souza', racaCor: 'Indígena', etnia: 'Guarani Mbya', idioma: 'Guarani / Português', convenio: { tipo: 'SUS' } },
+}
+PACIENTES.forEach((p) => { Object.assign(p, DEMOGRAFIA[p.id] ?? {}) })
+
+// Itens de prescrição estruturados (diluição, alta vigilância, antimicrobiano)
+const presc = atendimentoMaria.prescricoes[0]
+presc.validaAte = '2026-09-23T07:00:00'
+presc.assinatura = { por: 'Dr. Fernando Aquino', registro: 'CRM 145.221-SP', em: '2026-09-22T07:02:00', hash: 'SIM-7F3A-91C2' }
+Object.assign(presc.itens[0], { categoria: 'medicamento', antimicrobiano: true, justificativaAntimicrobiano: 'PAC grave — esquema empírico (Diretriz SBPT)', diluicao: 'SF 0,9% 100 mL', tempoInfusao: '30 min' })
+Object.assign(presc.itens[1], { categoria: 'medicamento', antimicrobiano: true, justificativaAntimicrobiano: 'Cobertura de atípicos', diluicao: 'SF 0,9% 250 mL', tempoInfusao: '60 min' })
+Object.assign(presc.itens[2], { categoria: 'medicamento', altaVigilancia: true, duplaChecagem: { por: 'Enf. Patrícia Gomes', em: '2026-09-22T12:05:00' } })
+Object.assign(presc.itens[3], { categoria: 'medicamento', seNecessario: true, criterioSeNecessario: 'Tax ≥ 37,8 °C ou dor ≥ 4', doseMaximaDiaria: '3 g' })
+presc.itens.push(
+  { id: 'pi-005', categoria: 'dieta', medicamento: 'Dieta branda hipossódica para diabético', dose: '—', via: 'Oral', frequencia: '6 refeições/dia', horarios: ['07:00', '10:00', '12:00', '15:00', '18:00', '21:00'], duracao: 'Contínuo' },
+  { id: 'pi-006', categoria: 'oxigenio', medicamento: 'Oxigênio por cateter nasal', dose: '2 L/min', via: 'Inalatória', frequencia: 'Contínuo', horarios: ['Contínuo'], duracao: 'Manter SpO2 ≥ 92%' },
+  { id: 'pi-007', categoria: 'cuidado', medicamento: 'Glicemia capilar', dose: '—', via: '—', frequencia: '6/6h', horarios: ['06:00', '12:00', '18:00', '00:00'], duracao: 'Contínuo' },
+  { id: 'pi-008', categoria: 'cuidado', medicamento: 'Mudança de decúbito', dose: '—', via: '—', frequencia: '2/2h', horarios: ['2/2h'], duracao: 'Contínuo', observacoes: 'Braden 13 — risco moderado' },
+)
+
+// Exames com material, coleta e ciência de resultado crítico
+Object.assign(atendimentoMaria.exames[0], { material: 'Sangue total (EDTA)', prioridade: 'urgente', codigoSigtap: '02.02.02.038-0', coleta: { por: 'Juliana Prado', em: '2026-09-20T09:08:00', tubo: 'Roxo (EDTA)' } })
+Object.assign(atendimentoMaria.exames[1], { material: 'Soro', prioridade: 'urgente', codigoSigtap: '02.02.03.020-2', coleta: { por: 'Juliana Prado', em: '2026-09-20T09:08:00', tubo: 'Amarelo (gel)' } })
+Object.assign(atendimentoMaria.exames[5], { material: 'Soro', jejum: '8 horas', prioridade: 'rotina', justificativa: 'Controle glicêmico', cid: 'E11.9', codigoSigtap: '02.02.01.047-3' })
+
+// Internação estruturada
+Object.assign(atendimentoMaria.internacao!, {
+  numeroAih: '3526100012345', carater: 'urgencia', cidPrincipal: 'J18.9', cidSecundarios: ['E11.9', 'I10'],
+  previsaoAlta: '2026-09-27', numeroRegulacao: 'CROSS-2026-118842',
+})
+
+// Dispositivos e lesões
+atendimentoMaria.dispositivos = [
+  { id: 'disp-001', tipo: 'CVC', local: 'Veia jugular interna direita', inseridoEm: '2026-09-20T12:10:00', inseridoPor: 'Dr. Fernando Aquino' },
+  { id: 'disp-002', tipo: 'SVD', local: 'Uretral', inseridoEm: '2026-09-20T12:30:00', inseridoPor: 'Enf. Patrícia Gomes' },
+  { id: 'disp-003', tipo: 'AVP', local: 'MSE — antebraço', inseridoEm: '2026-09-20T08:30:00', inseridoPor: 'Téc. Enf. Rodrigo Melo', removidoEm: '2026-09-20T12:15:00' },
+]
+atendimentoMaria.lesoes = [
+  { id: 'les-001', tipo: 'lesao_pressao', local: 'Região sacral', estagio: 'Estágio 1', cobertura: 'Hidrocoloide extrafino', trocaEm: '2026-09-26', observacao: 'Hiperemia não branqueável 3 cm' },
+]
+
+// Evolução de enfermagem estruturada (balanço, escalas e SAE)
+if (atendimentoMaria.evolucoesEnfermagem[0]) {
+  Object.assign(atendimentoMaria.evolucoesEnfermagem[0], {
+    balanco: {
+      turno: 'M',
+      entradas: [{ descricao: 'Soroterapia', ml: 500 }, { descricao: 'Antibióticos', ml: 350 }, { descricao: 'Via oral', ml: 400 }],
+      saidas: [{ descricao: 'Diurese (SVD)', ml: 900 }, { descricao: 'Perdas insensíveis (estimada)', ml: 200 }],
+    },
+    escalasEstruturadas: { braden: 13, morse: 45, fugulin: 24 },
+    sae: {
+      diagnosticos: ['Troca de gases prejudicada (00030)', 'Risco de glicemia instável (00179)', 'Risco de lesão por pressão (00249)'],
+      intervencoes: ['Monitorização respiratória (3350)', 'Controle da hiperglicemia (2120)', 'Prevenção de úlcera por pressão (3540)'],
+      resultadosEsperados: ['Estado respiratório: troca gasosa (0402)', 'Nível de glicemia (2300)', 'Integridade tissular (1101)'],
+    },
+  })
+}
+
+// Tempos assistenciais (indicadores porta-triagem / porta-médico)
+const TEMPOS: Record<string, { triagem: string; medico?: string }> = {
+  'atd-001': { triagem: '2026-09-20T08:20:00', medico: '2026-09-20T08:41:00' },
+  'atd-002': { triagem: '2026-09-25T10:14:00', medico: '2026-09-25T10:31:00' },
+  'atd-004': { triagem: '2026-09-25T09:02:00' },
+  'atd-005': { triagem: '2026-09-18T14:20:00', medico: '2026-09-18T15:05:00' },
+}
+ATENDIMENTOS.forEach((a) => {
+  const t = TEMPOS[a.id]
+  if (t) { a.horaTriagem = t.triagem; a.horaPrimeiroAtendimentoMedico = t.medico }
+})

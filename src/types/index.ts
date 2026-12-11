@@ -2,7 +2,7 @@
 // Entidades centrais do Prontuário Digital
 // ---------------------------------------------------------------------------
 
-export type Sexo = 'Masculino' | 'Feminino'
+export type Sexo = 'Masculino' | 'Feminino' | 'Intersexo' | 'Indeterminado'
 
 export type StatusAtendimento =
   | 'aguardando_triagem'
@@ -13,6 +13,7 @@ export type StatusAtendimento =
   | 'em_transferencia'
   | 'em_alta'
   | 'alta_realizada'
+  | 'obito'
 
 export type NivelRisco = 1 | 2 | 3 | 4 | 5 // 1 = emergência, 5 = não urgente
 
@@ -103,6 +104,8 @@ export interface ConsentimentosPaciente {
   atendimento: boolean
   tratamentoDados: boolean
   termoAutorizacao: boolean
+  /** Trilha de cada aceite/revogação (estrutura LGPD — não efetiva no protótipo). */
+  registros?: RegistroConsentimento[]
 }
 
 export interface Paciente {
@@ -144,6 +147,25 @@ export interface Paciente {
   cadastradoEm?: string
   atualizadoEm?: string
   resumoClinico: ResumoClinico
+// ---- Dados demográficos complementares (SUS / CNS) ----
+  nomeMae?: string
+  nomePai?: string
+  racaCor?: RacaCor
+  etnia?: string
+  identidadeGenero?: string
+  orientacaoSexual?: string
+  escolaridade?: Escolaridade
+  cbo?: string
+  situacaoRua?: boolean
+  idioma?: string
+  necessidadesEspeciais?: string
+  pessoaComDeficiencia?: string
+  convenio?: ConvenioPaciente
+  doadorOrgaos?: boolean
+  tipoSanguineo?: 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-'
+  diretivas?: DiretivasAntecipadas
+  obito?: ObitoPaciente
+  gestante?: boolean
 }
 
 // ---- Atendimento / Jornada -------------------------------------------------
@@ -187,6 +209,13 @@ export interface SinaisVitais {
   altura?: number
   dor: number
   nivelConsciencia: string
+  glasgow?: { ocular: number; verbal: number; motora: number }
+  avpu?: 'A' | 'V' | 'P' | 'U'
+  escalaDor?: 'numerica' | 'faces' | 'flacc'
+  momentoGlicemia?: 'jejum' | 'pos_prandial' | 'aleatoria'
+  suporteO2?: 'ar_ambiente' | 'cateter' | 'mascara' | 'vni' | 'iot'
+  fluxoO2?: number
+  perimetroCefalico?: number
 }
 
 export interface Triagem {
@@ -198,6 +227,10 @@ export interface Triagem {
   queixaPrincipal: string
   observacoes: string
   classificacaoRisco: ClassificacaoRisco
+  fluxograma?: string
+  discriminador?: string
+  reclassificacao?: { nivelAnterior: NivelRisco; motivo: string }
+  obstetrica?: DadosObstetricos
 }
 
 export interface EvolucaoMedica {
@@ -212,6 +245,8 @@ export interface EvolucaoMedica {
   conduta: string
   planoTerapeutico: string
   encaminhamentos?: string[]
+  assinatura?: AssinaturaSimulada
+  adendos?: Adendo[]
 }
 
 // Evolução em texto livre: cada médico escreve na ordem e no formato da sua
@@ -223,6 +258,8 @@ export interface EvolucaoLivre {
   profissional: string
   especialidade?: string
   texto: string
+  assinatura?: AssinaturaSimulada
+  adendos?: Adendo[]
 }
 
 export interface ModeloEvolucao {
@@ -256,6 +293,10 @@ export interface EvolucaoEnfermagem {
   escalas?: string
   cuidadosRealizados: string[]
   intercorrencias?: string
+  balanco?: BalancoHidrico
+  escalasEstruturadas?: EscalasEnfermagem
+  sae?: ProcessoEnfermagem
+  assinatura?: AssinaturaSimulada
 }
 
 export interface Diagnostico {
@@ -275,6 +316,19 @@ export interface ItemPrescricao {
   horarios: string[]
   duracao: string
   observacoes?: string
+  categoria?: CategoriaItemPrescricao
+  unidadeDose?: string
+  diluicao?: string
+  volumeMl?: number
+  tempoInfusao?: string
+  seNecessario?: boolean
+  criterioSeNecessario?: string
+  doseMaximaDiaria?: string
+  urgencia?: 'rotina' | 'agora' | 'urgente'
+  altaVigilancia?: boolean
+  antimicrobiano?: boolean
+  justificativaAntimicrobiano?: string
+  duplaChecagem?: { por: string; em: string }
 }
 
 export interface Prescricao {
@@ -284,6 +338,9 @@ export interface Prescricao {
   profissional: string
   itens: ItemPrescricao[]
   status: 'ativa' | 'suspensa' | 'concluida'
+  validaAte?: string
+  assinatura?: AssinaturaSimulada
+  alertasIgnorados?: { alerta: string; justificativa: string }[]
 }
 
 export type StatusAdministracao = 'administrado' | 'pendente' | 'recusado' | 'suspenso' | 'atrasado'
@@ -298,6 +355,8 @@ export interface AdministracaoMedicamento {
   status: StatusAdministracao
   responsavel?: string
   observacao?: string
+  checagemBeiraLeito?: { pulseira: boolean; medicamento: boolean; em: string }
+  lote?: string
 }
 
 export type StatusExame = 'solicitado' | 'aguardando_realizacao' | 'realizado' | 'resultado_disponivel' | 'resultado_critico'
@@ -322,6 +381,14 @@ export interface Exame {
   resultados?: ResultadoExame[]
   historicoParametro?: { data: string; valor: number }[]
   laudo?: string
+  material?: string
+  jejum?: string
+  justificativa?: string
+  cid?: string
+  prioridade?: 'rotina' | 'urgente'
+  codigoSigtap?: string
+  coleta?: { por: string; em: string; tubo: string }
+  cienciaCritico?: { comunicadoA: string; por: string; em: string }
 }
 
 export interface Leito {
@@ -332,6 +399,8 @@ export interface Leito {
   status: 'livre' | 'ocupado' | 'higienizacao' | 'bloqueado' | 'manutencao'
   pacienteId?: string
   isolamento?: boolean
+  statusDesde?: string
+  previsaoAlta?: string
 }
 
 export interface Internacao {
@@ -342,6 +411,12 @@ export interface Internacao {
   motivo: string
   medicoResponsavel: string
   status: 'ativa' | 'finalizada'
+  numeroAih?: string
+  carater?: 'eletiva' | 'urgencia'
+  cidPrincipal?: string
+  cidSecundarios?: string[]
+  previsaoAlta?: string
+  numeroRegulacao?: string
 }
 
 export interface Transferencia {
@@ -369,6 +444,9 @@ export interface Alta {
   retorno: string
   encaminhamentos: string[]
   medicoResponsavel: string
+  tipoAlta?: TipoAlta
+  reconciliacao?: { medicamento: string; conduta: 'manter' | 'suspender' | 'alterar' | 'novo'; observacao?: string }[]
+  assinatura?: AssinaturaSimulada
 }
 
 export type TipoDocumento = 'atestado' | 'receita' | 'relatorio' | 'termo' | 'laudo' | 'alta' | 'anexo'
@@ -380,6 +458,9 @@ export interface Documento {
   criadoEm: string
   autor: string
   assinado: boolean
+  assinatura?: AssinaturaSimulada
+  adendos?: Adendo[]
+  codigoValidacao?: string
 }
 
 export interface AnotacaoMultiprofissional {
@@ -423,6 +504,8 @@ export interface AuditLogEntry {
   entidade: string
   entidadeId: string
   detalhes: string
+  tipo?: TipoAcessoAuditoria
+  justificativa?: string
 }
 
 export type TipoAtendimento =
@@ -477,6 +560,11 @@ export interface Atendimento {
   internacao?: Internacao
   transferencias: Transferencia[]
   alta?: Alta
+  dispositivos?: DispositivoInvasivo[]
+  lesoes?: LesaoCurativo[]
+  convenio?: ConvenioPaciente
+  horaPrimeiroAtendimentoMedico?: string
+  horaTriagem?: string
 }
 
 export interface AtendimentoHistoricoResumo {
@@ -487,4 +575,211 @@ export interface AtendimentoHistoricoResumo {
   titulo: string
   setor: string
   status: string
+}
+
+// ===========================================================================
+// Extensões do modelo — cadastro SUS, segurança clínica, operação
+// ===========================================================================
+
+export interface RegistroConsentimento {
+  id: string
+  tipo: 'atendimento' | 'tratamentoDados' | 'termoAutorizacao' | 'compartilhamento' | 'pesquisa'
+  aceito: boolean
+  data: string
+  versaoTermo: string
+  coletadoPor: string
+  meio: 'presencial' | 'digital' | 'responsavel'
+}
+
+export type RacaCor = 'Branca' | 'Preta' | 'Parda' | 'Amarela' | 'Indígena' | 'Sem informação'
+export type Escolaridade =
+  | 'Sem escolaridade' | 'Fundamental incompleto' | 'Fundamental completo' | 'Médio incompleto'
+  | 'Médio completo' | 'Superior incompleto' | 'Superior completo' | 'Pós-graduação'
+
+export interface ConvenioPaciente {
+  tipo: 'SUS' | 'convenio' | 'particular'
+  operadora?: string
+  registroAns?: string
+  plano?: string
+  carteirinha?: string
+  validade?: string
+}
+
+export interface DiretivasAntecipadas {
+  ordemNaoReanimar: boolean
+  descricao?: string
+  registradoEm?: string
+  registradoPor?: string
+}
+
+export interface ObitoPaciente {
+  data: string
+  hora: string
+  causaBasica: string
+  cid?: string
+  numeroDO: string
+  medicoAtestante: string
+}
+
+export interface DadosObstetricos {
+  dum?: string
+  idadeGestacionalSemanas?: number
+  bcf?: number
+  perdas?: string
+  movimentosFetais?: 'presentes' | 'diminuidos' | 'ausentes'
+}
+
+/** Assinatura SIMULADA — o protótipo não usa certificado ICP-Brasil. */
+export interface AssinaturaSimulada {
+  por: string
+  registro?: string
+  em: string
+  hash: string
+}
+
+export interface Adendo {
+  id: string
+  autor: string
+  em: string
+  texto: string
+}
+
+export interface BalancoHidrico {
+  turno: 'M' | 'T' | 'N'
+  entradas: { descricao: string; ml: number }[]
+  saidas: { descricao: string; ml: number }[]
+}
+
+export interface EscalasEnfermagem {
+  braden?: number
+  morse?: number
+  fugulin?: number
+}
+
+export interface ProcessoEnfermagem {
+  diagnosticos: string[]
+  intervencoes: string[]
+  resultadosEsperados: string[]
+}
+
+export interface DispositivoInvasivo {
+  id: string
+  tipo: 'CVC' | 'PICC' | 'AVP' | 'SVD' | 'SNE' | 'TOT' | 'TQT' | 'Dreno' | 'Outro'
+  local: string
+  inseridoEm: string
+  inseridoPor: string
+  removidoEm?: string
+}
+
+export interface LesaoCurativo {
+  id: string
+  tipo: 'lesao_pressao' | 'ferida_operatoria' | 'queimadura' | 'outra'
+  local: string
+  estagio?: string
+  cobertura: string
+  trocaEm: string
+  observacao?: string
+}
+
+export type CategoriaItemPrescricao = 'medicamento' | 'dieta' | 'cuidado' | 'oxigenio' | 'hemoderivado' | 'procedimento'
+
+export type TipoAlta = 'melhorada' | 'curada' | 'a_pedido' | 'evasao' | 'transferencia' | 'obito'
+
+export type TipoAcessoAuditoria = 'visualizacao' | 'alteracao' | 'quebra_vidro' | 'exportacao' | 'negado' | 'login'
+
+export interface OrdemHigienizacao {
+  id: string
+  leitoId: string
+  tipo: 'concorrente' | 'terminal'
+  abertaEm: string
+  iniciadaEm?: string
+  concluidaEm?: string
+  responsavel?: string
+}
+
+export interface ItemPassagemPlantao {
+  pacienteId: string
+  situacao: string
+  breveHistorico: string
+  avaliacao: string
+  recomendacao: string
+}
+
+export interface PassagemPlantao {
+  id: string
+  setor: string
+  turno: 'M' | 'T' | 'N'
+  data: string
+  entreguePor: string
+  recebidoPor?: string
+  recebidoEm?: string
+  itens: ItemPassagemPlantao[]
+}
+
+export type StatusAgendamento = 'agendado' | 'confirmado' | 'chegou' | 'em_atendimento' | 'atendido' | 'faltou' | 'cancelado'
+
+export interface Agendamento {
+  id: string
+  pacienteId: string
+  profissional: string
+  especialidade: string
+  data: string
+  hora: string
+  duracaoMin: number
+  tipo: 'primeira_vez' | 'retorno' | 'procedimento' | 'teleconsulta'
+  status: StatusAgendamento
+  observacao?: string
+}
+
+export interface ChamadaPainel {
+  id: string
+  senha: string
+  pacienteId: string
+  nomeExibicao: string
+  destino: string
+  chamadoPor: string
+  em: string
+  prioridade: 'normal' | 'preferencial' | 'emergencia'
+}
+
+export interface LoteEstoque {
+  id: string
+  medicamento: string
+  lote: string
+  validade: string
+  quantidade: number
+  unidade: string
+  controlado?: 'A1' | 'A2' | 'A3' | 'B1' | 'B2' | 'C1' | 'C5'
+  altaVigilancia?: boolean
+}
+
+export interface MovimentoControlado {
+  id: string
+  data: string
+  medicamento: string
+  lote: string
+  tipo: 'entrada' | 'dispensacao' | 'perda' | 'devolucao'
+  quantidade: number
+  pacienteId?: string
+  receitaNumero?: string
+  responsavel: string
+}
+
+export interface ItemConta {
+  codigo: string
+  tabela: 'SIGTAP' | 'TUSS'
+  descricao: string
+  quantidade: number
+  valorUnitario: number
+}
+
+export interface ContaFaturamento {
+  id: string
+  atendimentoId: string
+  pacienteId: string
+  modalidade: 'AIH' | 'BPA' | 'TISS'
+  competencia: string
+  status: 'aberta' | 'em_auditoria' | 'fechada' | 'enviada' | 'glosada'
+  itens: ItemConta[]
+  glosas?: string[]
 }
